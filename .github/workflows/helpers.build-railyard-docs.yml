@@ -38,6 +38,10 @@ on:
         type: string
         default: ""
         description: "Optional. Overrides the team read from the owner of the openapi API in railyard-info.yaml (used for uploading to Stasjon)"
+      api-description:
+        type: string
+        default: ""
+        description: "Optional. Overrides the description read from metadata.description of the openapi API in railyard-info.yaml. Only used for Stasjon when the spec has no description of its own."
       audience:
         type: string
         default: "internal"
@@ -102,11 +106,10 @@ jobs:
       - name: Build mkdocs
         run: cd ${{ inputs.mkdocs-directory }} && python -m mkdocs build
 
-      - name: Create Railyard folder structure if it doesn't exist
-        run: mkdir -p railyard/default/component/${{inputs.entity-name}}
-
       - name: Save the new site
-        run: mv site/* railyard/default/component/${{inputs.entity-name}}
+        run: |
+          mkdir -p railyard/default/component/${{inputs.entity-name}}
+          mv site/* railyard/default/component/${{inputs.entity-name}}
 
       - name: Authenticate with AWS
         uses: aws-actions/configure-aws-credentials@v6
@@ -138,7 +141,7 @@ jobs:
           name: ${{ inputs.artifact-name }}
           path: artifact-download
 
-      - name: Check OpenAPI spec exists
+      - name: Prepare OpenAPI spec
         run: |
           FILE_PATH="artifact-download/$OPENAPI_SPEC_PATH"
           echo "Checking for OpenAPI spec at: $FILE_PATH"
@@ -146,12 +149,8 @@ jobs:
             echo "::error::OpenAPI spec file not found: $OPENAPI_SPEC_PATH"
             exit 1
           fi
-
-      - name: Create Railyard OpenAPI folder if it doesn't exist
-        run: mkdir -p railyard/openapi/${{inputs.entity-name}}
-
-      - name: Copy OpenAPI spec to railyard/openapi/${{inputs.entity-name}}
-        run: cp "artifact-download/$OPENAPI_SPEC_PATH" railyard/openapi/${{inputs.entity-name}}/openapi-definition.yaml
+          mkdir -p railyard/openapi/${{inputs.entity-name}}
+          cp "$FILE_PATH" railyard/openapi/${{inputs.entity-name}}/openapi-definition.yaml
 
       - name: Authenticate with AWS
         uses: aws-actions/configure-aws-credentials@v6
@@ -166,38 +165,44 @@ jobs:
         run: |
           aws s3 sync "./railyard/openapi/${{inputs.entity-name}}" "s3://$S3_BUCKET/openapi/$ENTITY_NAME/"
 
-  resolve-team-name:
-    name: Resolve team name
-    if: ${{ !inputs.skip-openapi-spec && inputs.team-name == '' }}
+  resolve-railyard-info:
+    name: Resolve info from railyard-info.yaml
+    if: ${{ !inputs.skip-openapi-spec }}
     runs-on: ubuntu-latest
     outputs:
       team-name: ${{ steps.owner.outputs.result }}
+      description: ${{ steps.description.outputs.result }}
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install yq
-        env:
-          YQ_VERSION: v4.54.3
-          YQ_SHA256: "129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"
+      - name: Check railyard-info.yaml exists
+        id: file
         run: |
-          curl -sSLf "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o "$RUNNER_TEMP/yq"
-          echo "$YQ_SHA256  $RUNNER_TEMP/yq" | sha256sum --check --strict
-          chmod +x "$RUNNER_TEMP/yq"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          if [ -f railyard-info.yaml ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Read owner of the OpenAPI API from railyard-info.yaml
+      - name: Read owner of the OpenAPI API
         id: owner
-        run: |
-          OWNER=$(yq 'select(.kind == "API" and .spec.type == "openapi") | .spec.owner' railyard-info.yaml)
-          echo "result=$OWNER" >> "$GITHUB_OUTPUT"
+        if: steps.file.outputs.exists == 'true'
+        uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
+        with:
+          cmd: yq 'select(.kind == "API" and .spec.type == "openapi") | .spec.owner' railyard-info.yaml
+
+      - name: Read description of the OpenAPI API
+        id: description
+        if: steps.file.outputs.exists == 'true'
+        uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
+        with:
+          cmd: yq 'select(.kind == "API" and .spec.type == "openapi") | .metadata.description // ""' railyard-info.yaml
 
   persist-openapi-spec-to-stasjon:
     name: Persist OpenAPI spec to API portal in Stasjon
-    needs: resolve-team-name
+    needs: resolve-railyard-info
     if: ${{ !cancelled() && !failure() && !inputs.skip-openapi-spec }}
-    uses: nsbno/platform-actions/.github/workflows/helpers.upload-open-api-spec.yml@v2
+    uses: nsbno/platform-actions/.github/workflows/helpers.upload-open-api-spec.yml@update-api-spec-handling-for-digital
     permissions:
       id-token: write
       contents: read
@@ -205,5 +210,6 @@ jobs:
       open-api-spec-path: ${{ inputs.openapi-spec-path != '' && inputs.openapi-spec-path || format('{0}/{1}', inputs.openapi-directory, inputs.openapi-spec-filename) }}
       application-name: ${{ inputs.entity-name }}
       artifact-name: ${{ inputs.artifact-name }}
-      child-team-name: ${{ inputs.team-name != '' && inputs.team-name || needs.resolve-team-name.outputs.team-name }}
+      child-team-name: ${{ inputs.team-name != '' && inputs.team-name || needs.resolve-railyard-info.outputs.team-name }}
       audience: ${{ inputs.audience }}
+      api-description: ${{ inputs.api-description != '' && inputs.api-description || needs.resolve-railyard-info.outputs.description }}
