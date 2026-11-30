@@ -30,10 +30,6 @@ on:
         description: "Audience for the API reference (internal, external, or private)"
         type: string
         default: "internal"
-      api-description:
-        type: string
-        default: ""
-        description: "Optional. Used as info.description in the spec when the spec has no description of its own."
 
 permissions:
   contents: read
@@ -58,10 +54,8 @@ jobs:
 
       - name: Convert from YAML to JSON
         uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
-        env:
-          API_DESCRIPTION: ${{ inputs.api-description }}
         with:
-          cmd: yq -o=json 'if ((.info.description // "") == "" and strenv(API_DESCRIPTION) != "") then .info.description = strenv(API_DESCRIPTION) else . end' '${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}${{ inputs.open-api-spec-path }}' > 'converted.json'
+          cmd: yq -o=json '.' '${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}${{ inputs.open-api-spec-path }}' > 'converted.json'
 
       - name: Persist file between jobs
         uses: actions/upload-artifact@v6
