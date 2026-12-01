@@ -87,7 +87,7 @@ jobs:
 
   plan:
     needs: trigger
-    uses: nsbno/platform-actions/.github/workflows/helpers.terraform-plan.yml@v2
+    uses: nsbno/platform-actions/.github/workflows/helpers.terraform-plan.yml@concurrency-queue-max
     with:
       working-directory: ${{ inputs.working-directory }}
       terraform-directory: ${{ inputs.terraform-directory }}

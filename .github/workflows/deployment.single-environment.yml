@@ -59,7 +59,7 @@ on:
 jobs:
   deploy-terraform:
     name: Terraform Apply
-    uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@concurrency-queue-max
     if: |
       always()
       && !cancelled()
