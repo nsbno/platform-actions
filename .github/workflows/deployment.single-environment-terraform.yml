@@ -63,6 +63,9 @@ jobs:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branch deploys)
           ref: ${{ inputs.sha-to-deploy }}
 
+      - name: TEMP sleep to test concurrency queue (remove before merge)
+        run: sleep 120
+
       - name: Authenticate with AWS
         uses: aws-actions/configure-aws-credentials@v6
         with:

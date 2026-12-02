@@ -90,6 +90,9 @@ jobs:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branch deploys)
           ref: ${{ inputs.git-sha }}
 
+      - name: TEMP sleep to test concurrency queue (remove before merge)
+        run: sleep 120
+
       - name: Run Terraform Plan
         uses: nsbno/platform-actions/.github/actions/helpers/has-terraform-changed@v2
         id: changed-files
