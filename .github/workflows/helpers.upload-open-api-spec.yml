@@ -53,7 +53,7 @@ jobs:
           path: artifact-download
 
       - name: Convert from YAML to JSON
-        uses: mikefarah/yq@v4.40.5
+        uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
         with:
           cmd: yq -o=json '.' '${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}${{ inputs.open-api-spec-path }}' > 'converted.json'
 
