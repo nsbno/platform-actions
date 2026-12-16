@@ -1,0 +1,12 @@
+name: MkDocs
+description: >-
+  Install MkDocs and mkdocs-techdocs-core into the current Python (for example from actions/setup-python,
+  3.10 or later) from the hash-locked requirements.txt next to this file.
+
+runs:
+  using: composite
+  steps:
+    - name: Install mkdocs and plugins
+      shell: bash
+      run: |
+        python -m pip install --require-hashes --only-binary :all: -r "$GITHUB_ACTION_PATH/requirements.txt"

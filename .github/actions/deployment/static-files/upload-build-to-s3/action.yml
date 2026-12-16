@@ -42,12 +42,14 @@ runs:
     - name: Install Python dependencies
       shell: bash
       run: |
-        python3 -m pip install -q boto3 PyYAML
+        python3 -m pip install -q --require-hashes --only-binary :all: \
+          --target "$RUNNER_TEMP/upload-build-to-s3-deps" -r "$GITHUB_ACTION_PATH/requirements-runtime.txt"
 
     - name: Upload build files to S3
       shell: bash
       id: upload
       run: |
+        PYTHONPATH="$RUNNER_TEMP/upload-build-to-s3-deps${PYTHONPATH:+:$PYTHONPATH}" \
         python3 ${{ github.action_path }}/upload.py \
           "./content-to-upload" \
           "${{ inputs.s3-bucket-name }}" \

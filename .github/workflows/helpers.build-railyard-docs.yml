@@ -38,6 +38,10 @@ on:
         type: string
         default: "1.2025.2"
         description: "PlantUML version to install (only used when use-plantuml is true)"
+      plantuml-sha256:
+        type: string
+        default: ""
+        description: "Optional. Expected SHA-256 of plantuml-<version>.jar. Required when plantuml-version has no built-in checksum"
 
 
 name: Build Railyard TechDocs
@@ -49,24 +53,68 @@ permissions:
 jobs:
   build-mkdocs:
     name: Build mkdocs
-    environment: Service
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: read
+    outputs:
+      site-artifact: ${{ steps.site-artifact.outputs.name }}
     steps:
       - name: Set up Python 3.12
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install mkdocs and plugins
-        run: |
-          python -m pip install --upgrade pip && pip install mkdocs mkdocs-techdocs-core
+        uses: nsbno/platform-actions/.github/actions/tools/mkdocs@v2
       - name: Install PlantUML
         if: ${{ inputs.use-plantuml }}
+        timeout-minutes: 5
+        env:
+          PLANTUML_VERSION: ${{ inputs.plantuml-version }}
+          PLANTUML_SHA256: ${{ inputs.plantuml-sha256 }}
         run: |
+          set -euo pipefail
+          if [ -z "$PLANTUML_SHA256" ]; then
+            case "$PLANTUML_VERSION" in
+              1.2024.0) PLANTUML_SHA256=29c2c9004a4145711f258daea1aea97dea3559bd8b2471252870aa1672b8cfd6 ;;
+              1.2024.1) PLANTUML_SHA256=f3201e97b536e3fc32f11eebb4f20d3d907f636fd6f64302b0b0aa3b9c598005 ;;
+              1.2024.2) PLANTUML_SHA256=629fbef4b52c174d37619a641287279afc960af68f63e4c59175147810f360a5 ;;
+              1.2024.3) PLANTUML_SHA256=519a4a7284c6a0357c369e4bb0caf72c4bfbbde851b8c6d6bbdb7af3c01fc82f ;;
+              1.2024.4) PLANTUML_SHA256=8575b3e224d9488c6a0bb6ba78ba64e76457dc9777c496e3fa9d8c67108369b7 ;;
+              1.2024.5) PLANTUML_SHA256=3c551212da4aa421a2c2940b8cfae26951b3591f75d5b93e33775e930641c7db ;;
+              1.2024.6) PLANTUML_SHA256=5a8dc3b37fe133a4744e55be80caf6080a70350aba716d95400a0f0cbd79e846 ;;
+              1.2024.7) PLANTUML_SHA256=e34c12bbe9944f1f338ca3d88c9b116b86300cc8e90b35c4086b825b5ae96d24 ;;
+              1.2024.8) PLANTUML_SHA256=b88519d2f37c089a470ee7044ec011a72d130e70a61f7fcaa424179f1c1f4641 ;;
+              1.2025.0) PLANTUML_SHA256=6f38f70455d08438979451c2257cd5d58647c6460094bb829bc2a12878d47331 ;;
+              1.2025.1) PLANTUML_SHA256=77e521f6136ee03df8e5b1ba8d19a01fa3e0c1355ff69048cc9f0bbe0ea9061f ;;
+              1.2025.2) PLANTUML_SHA256=862c7d6d0d3bde3c819eac4dfc03cf549046bf1d49c04d18a779eb2d834b77c9 ;;
+              1.2025.3) PLANTUML_SHA256=837b7922fe30cac1336fd57c5aecc82f0a06032c77db949a6983a9a6ae41704a ;;
+              1.2025.4) PLANTUML_SHA256=26518e14a3a04100cd76c0d96cab2d1171f36152215edd9790a28d20268200c1 ;;
+              1.2025.5) PLANTUML_SHA256=89f7970fede10b6c28845eaed8054c6a0923db827ced197af53dc2772ddcf4ad ;;
+              1.2025.6) PLANTUML_SHA256=27bff0e54a8160afa55ee5fdc5ed0ef2bf26a52f3c752fed7293da3f31bcbe31 ;;
+              1.2025.7) PLANTUML_SHA256=4edcdda164a4be2f8f954f82868795500ebd49f42306236bf88eac41f7e217a8 ;;
+              1.2025.8) PLANTUML_SHA256=9662925aea230f963115ab59078955084a765f1f2002e0679337d6ab36e8c70d ;;
+              1.2025.9) PLANTUML_SHA256=280f4aa97f4f3b7af39358dd0d79f65e353b54a1630b5f121a13b1651162185d ;;
+              1.2025.10) PLANTUML_SHA256=4a01ea09b317180fb8e7eef712dfdca725409d2ee1919e4b5adfe9d8362b6fe5 ;;
+              1.2026.0) PLANTUML_SHA256=b3da2f352a835615ecb63eb754930f8aab57363d5fe1a0660bf2a12827b6b553 ;;
+              1.2026.1) PLANTUML_SHA256=89c116168a2a0f7cf5292e11617ba22abd743f891914f1fec5bc9c7d257b3092 ;;
+              1.2026.2) PLANTUML_SHA256=3cdce52133c424dea22425b947ae9d47f2167b0866dfcf99e714d4ea1689975c ;;
+              1.2026.3) PLANTUML_SHA256=53af6760d96bb2737e5e4386e832b46339fc29dec74f412d7c12db7c30db8ec4 ;;
+              1.2026.4) PLANTUML_SHA256=ebe66f9e67a12dc7aca4e10af67ab29b10ffa281bc72147dbfdc4c00d9de7664 ;;
+              1.2026.5) PLANTUML_SHA256=de65ffc34b5c7fdad4e86309ce2dcceff98778799ae17b93a8f492d7a69080e1 ;;
+              1.2026.6) PLANTUML_SHA256=89948f14c93756c7a3fb7b69078ff37e8489fd79dd430c582b931e2f65358690 ;;
+              1.2026.7) PLANTUML_SHA256=33aa7ed0ca843e300690230d09268e1f526fdde7e86fecdfa39fb80412cafcde ;;
+              1.2026.8) PLANTUML_SHA256=5e1ecfa8ecd32c90b03bbf3b1eb6f020943f98ab0fcf4032be31a0002ee2c462 ;;
+              1.2026.9) PLANTUML_SHA256=aa4a1d06f8911c4b842beff4828dd955be431692b631a312d04c0e9fab9581de ;;
+              1.2026.10) PLANTUML_SHA256=e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e88686 ;;
+              *)
+                echo "::error::No built-in SHA-256 for PlantUML $PLANTUML_VERSION. Set plantuml-sha256 or use a supported plantuml-version."
+                exit 1
+                ;;
+            esac
+          fi
           mkdir -p $HOME/bin
-          curl -sSL "https://github.com/plantuml/plantuml/releases/download/v${{ inputs.plantuml-version }}/plantuml-${{ inputs.plantuml-version }}.jar" -o $HOME/plantuml.jar
+          curl -fsSL "https://github.com/plantuml/plantuml/releases/download/v${PLANTUML_VERSION}/plantuml-${PLANTUML_VERSION}.jar" -o $HOME/plantuml.jar
+          echo "${PLANTUML_SHA256}  $HOME/plantuml.jar" | sha256sum -c -
           printf '#!/bin/sh\njava -jar %s/plantuml.jar "$@"\n' "$HOME" > $HOME/bin/plantuml
           chmod +x $HOME/bin/plantuml
           echo "$HOME/bin" >> $GITHUB_PATH
@@ -82,6 +130,35 @@ jobs:
 
       - name: Save the new site
         run: mv site/* railyard/default/component/${{inputs.entity-name}}
+
+      - name: Name the site artifact
+        id: site-artifact
+        env:
+          ENTITY_NAME: ${{ inputs.entity-name }}
+        run: |
+          echo "name=railyard-techdocs-$(printf '%s' "$ENTITY_NAME" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the new site
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.site-artifact.outputs.name }}
+          path: railyard/default/component/${{ inputs.entity-name }}
+          if-no-files-found: error
+
+  upload-mkdocs:
+    name: Upload mkdocs
+    needs: build-mkdocs
+    environment: Service
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download the new site
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build-mkdocs.outputs.site-artifact }}
+          path: railyard/default/component/${{ inputs.entity-name }}
 
       - name: Authenticate with AWS
         uses: aws-actions/configure-aws-credentials@v6

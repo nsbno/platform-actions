@@ -84,6 +84,9 @@ Workflows are defined in `.github/workflows/` and can be used to automate tasks 
 These are helper workflows that can be used to simplify other workflows.
 Examples include workflows for finding changes in Terraform or running Terraform plan.
 
+- [`helpers.build-railyard-docs.yml`](docs/workflows/helpers.build-railyard-docs.md): builds MkDocs
+  TechDocs without credentials and publishes them to Railyard.
+
 ### Build, Test and Lint
 Workflows prefixed with build, test and lint are meant to simplify the process of building and testing code.
 
