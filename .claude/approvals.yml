@@ -1,10 +1,8 @@
 version: 1
-mode: observe
 rules:
   - purpose: "A change takes one approval from the platform team, not from its author. When Claude's review and the compatibility, security and GitHub Actions checks all pass, one platform team member is enough, the author included, and Claude approves. A routine upgrade of a third-party tool that passes them all needs nobody, and Claude approves."
     paths: ["**"]
     verdict: { claude: comments, seats: [{ count: 1, from: [nsbno/utviklerplattform-maintainers, nsbno/utviklerplattform-admin, "!pr/authors"] }] }  # holds on a fail, and when a review or check has no result
-    # Once enforced, nobody can clear a Code Review finding by resolving its thread until a rule says who may. To allow that, delete the first "# " on each of the next two lines:
     findings:
       resolution: humans  # every person with write access, so an author can clear their own finding and go green alone. [humans, "!pr/authors"] leaves authors out
     override:
