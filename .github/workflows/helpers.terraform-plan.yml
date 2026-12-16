@@ -32,7 +32,7 @@ on:
         required: false
         type: string
       concurrency-queue:
-        description: "Concurrency queue mode. Defaults to single. Set to max to queue all pending runs for ordered execution."
+        description: "[DEPRECATED] This parameter no longer has any effect. Plan jobs always use max, so a plan never replaces a queued deployment."
         type: string
         required: false
         default: "single"
@@ -72,23 +72,38 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      pull-requests: write
     runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 60
     strategy:
       matrix:
         environment: ${{ fromJson(needs.get-environments.outputs.environments) }}
     # Needed to avoid conflicts with terraform state.
     # queue: max keeps every run waiting in order, so a plan can never replace a queued deployment.
+    # Always max: plans run unmerged code and must not be able to displace a deployment.
     concurrency:
       group: ${{ inputs.working-directory }}-${{ matrix.environment }}-terraform
-      queue: ${{ inputs.concurrency-queue }}
+      queue: max
     environment: ${{ matrix.environment }}
     steps:
+      # Plans run unmerged code, so they must never get the deployment role.
+      - name: Check plan role
+        shell: bash
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+          PLAN_ROLE: ${{ vars.AWS_PLAN_ROLE_NAME }}
+          DEPLOYMENT_ROLE: ${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}
+        run: |
+          if [ -z "$PLAN_ROLE" ] || [ "${PLAN_ROLE,,}" = "${DEPLOYMENT_ROLE,,}" ]; then
+            echo "::error title=Missing plan role::Set the AWS_PLAN_ROLE_NAME variable on the ${ENVIRONMENT} environment to a read-only role that is not AWS_DEPLOYMENT_ROLE_NAME. See docs/workflows/helpers.terraform-plan.md in nsbno/platform-actions."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v6
         with:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branch deploys)
           ref: ${{ inputs.git-sha }}
+          persist-credentials: false
 
       - name: Run Terraform Plan
         uses: nsbno/platform-actions/.github/actions/helpers/has-terraform-changed@v2
@@ -97,10 +112,11 @@ jobs:
           environment: ${{ matrix.environment }}
           aws-region: ${{ vars.AWS_REGION }}
           aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
-          deployment-role: ${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}
+          deployment-role: ${{ vars.AWS_PLAN_ROLE_NAME }}
           working-directory: ${{ inputs.working-directory }}
           terraform-directory: ${{ inputs.terraform-directory }}
-          terraform-options: '-no-color'
+          # No state lock, so the plan role can stay read-only. The concurrency group serializes plans and applies.
+          terraform-options: '-no-color -lock=false'
           git-sha: ${{ inputs.git-sha }}
           version-handler-api-endpoint: ${{ inputs.version-handler-api-endpoint }}
 

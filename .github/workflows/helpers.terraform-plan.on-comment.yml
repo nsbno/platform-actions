@@ -22,7 +22,7 @@ on:
         required: false
         type: string
       concurrency-queue:
-        description: "Concurrency queue mode. Defaults to single. Set to max to queue all pending runs for ordered execution."
+        description: "[DEPRECATED] This parameter no longer has any effect. Plan jobs always use max, so a plan never replaces a queued deployment."
         type: string
         required: false
         default: "single"
@@ -38,6 +38,9 @@ jobs:
     name: Trigger .tf plan
     if: github.event.issue.pull_request && startsWith(github.event.comment.body, '.tf plan')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
     outputs:
@@ -47,11 +50,15 @@ jobs:
       environment: ${{ steps.ids.outputs.environment || '' }}
     steps:
       - id: ids
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
-          echo "issue_number=${{ github.event.issue.number }}" >> $GITHUB_OUTPUT
-          echo "comment_id=${{ github.event.comment.id }}" >> $GITHUB_OUTPUT
+          echo "issue_number=$ISSUE_NUMBER" >> $GITHUB_OUTPUT
+          echo "comment_id=$COMMENT_ID" >> $GITHUB_OUTPUT
 
-          ENVIRONMENT=$(echo "${{ github.event.comment.body }}" | awk '{print $3}')
+          ENVIRONMENT=$(printf '%s\n' "$COMMENT_BODY" | head -n 1 | awk '{print $3}')
           if [ -z "$ENVIRONMENT" ]; then
             echo "No environment specified in the comment. Running plan for all environments."
             exit 0
@@ -69,13 +76,36 @@ jobs:
           elif [ "$ENVIRONMENT" = "prod" ] || [ "$ENVIRONMENT" = "production" ]; then
               ENVIRONMENT="Production"
           fi
+          if ! [[ "$ENVIRONMENT" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Invalid environment name in the comment."
+            exit 1
+          fi
           echo "environment=$ENVIRONMENT" >> $GITHUB_OUTPUT
 
-      - name: Determine PR SHA
+      # Plans run the PR's code with environment credentials, so only users with write access may start
+      # them, and only for branches in this repository (pushing to those also needs write access).
+      - name: Authorize commenter and determine PR SHA
         id: get-sha
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENTER: ${{ github.event.comment.user.login }}
         run: |
-          PR_NUMBER=${{ github.event.issue.number }}
-          SHA=$(gh api repos/${{ github.repository }}/pulls/$PR_NUMBER --jq .head.sha)
+          PERMISSION=$(gh api "repos/$REPOSITORY/collaborators/$COMMENTER/permission" --jq .permission)
+          if [ "$PERMISSION" != "admin" ] && [ "$PERMISSION" != "write" ]; then
+            echo "::error::$COMMENTER has $PERMISSION access. .tf plan needs write, maintain or admin access."
+            exit 1
+          fi
+
+          PR=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")
+          HEAD_REPO=$(jq -r '.head.repo.full_name // ""' <<< "$PR")
+          if [ "$HEAD_REPO" != "$REPOSITORY" ]; then
+            echo "::error::.tf plan does not run for pull requests from forks."
+            exit 1
+          fi
+
+          # Resolved once here and passed on, so commits pushed later are not planned.
+          SHA=$(jq -r .head.sha <<< "$PR")
           echo "sha=$SHA" >> $GITHUB_OUTPUT
 
       - name: Add eyes reaction to triggering comment
@@ -104,6 +134,8 @@ jobs:
       - trigger
       - plan
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - name: Remove eyes reaction from triggering comment
         env:
@@ -137,6 +169,8 @@ jobs:
       - trigger
       - plan
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - name: Remove eyes reaction from triggering comment (if present)
         env:

@@ -84,6 +84,11 @@ Workflows are defined in `.github/workflows/` and can be used to automate tasks 
 These are helper workflows that can be used to simplify other workflows.
 Examples include workflows for finding changes in Terraform or running Terraform plan.
 
+- [`helpers.terraform-plan.yml`](docs/workflows/helpers.terraform-plan.md): plans Terraform for a pull
+  request with a read-only plan role.
+- [`helpers.terraform-plan.on-comment.yml`](docs/workflows/helpers.terraform-plan.on-comment.md): runs the
+  plan on a `.tf plan` PR comment from a user with write access.
+
 ### Build, Test and Lint
 Workflows prefixed with build, test and lint are meant to simplify the process of building and testing code.
 
