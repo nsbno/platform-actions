@@ -1,0 +1,253 @@
+name: Publish Node.js library
+# Publishes a Node.js library to Nexus, and tags and releases it when a release label was merged.
+# The version is computed from git tags and the release:major|minor|patch labels on pull requests.
+# This workflow does not run tests: chain it after test.node.yml with `needs:` in the caller.
+#
+# Callers must grant at least these permissions (a reusable workflow can only reduce the caller's
+# token permissions, not raise them). The job below is limited to exactly these:
+#   permissions:
+#     contents: write       # create release tags and GitHub Releases
+#     pull-requests: read   # look up labels of merged pull requests on push
+on:
+  workflow_call:
+    secrets:
+      NEXUS_USERNAME:
+        required: true
+        description: "Nexus login username."
+      NEXUS_PASSWORD:
+        required: true
+        description: "Nexus login password."
+
+    inputs:
+      node-version:
+        required: false
+        type: string
+        description: "What Node.js version to use."
+        default: "24"
+      package-manager:
+        required: false
+        type: string
+        description: "Package manager to use: pnpm or npm. Default is pnpm."
+        default: "pnpm"
+      pnpm-version:
+        required: false
+        type: string
+        description: "Which version of pnpm to use."
+        default: "10"
+      working-directory:
+        required: false
+        type: string
+        default: "."
+        description: "Directory of the package.json to publish."
+      node-operations:
+        required: false
+        type: string
+        default: "build"
+        description: "Script to run before publishing, e.g. 'build'. Run as '<package-manager> run <node-operations>'."
+      registry-url:
+        required: false
+        type: string
+        default: "https://nexus.common-services.vydev.io/repository/npm-release/"
+        description: "npm registry to publish to."
+      snapshot-dist-tag:
+        required: false
+        type: string
+        default: "snapshot"
+        description: "dist-tag for snapshots outside pull requests. Pull request snapshots use 'pr-<number>'. Releases use 'latest'."
+      tag-prefix:
+        required: false
+        type: string
+        default: "v"
+        description: "Prefix of release tags, e.g. 'v' for v1.2.3."
+      initial-version:
+        required: false
+        type: string
+        default: "0.0.0"
+        description: "Version used as the latest release when no matching tag exists."
+      create-github-release:
+        required: false
+        type: boolean
+        default: true
+        description: "Create a GitHub Release with generated notes when releasing. If false, only the tag is pushed."
+      runs-on:
+        required: false
+        type: string
+        default: "ubuntu-latest"
+        description: "The GitHub runner to run this on. Defaults to ubuntu-latest, which is the recommended choice. Larger runners are faster but cost significantly more per minute, so only use them when the workload clearly needs it."
+
+    outputs:
+      version:
+        description: "The published version."
+        value: ${{ jobs.publish.outputs.version }}
+      dist-tag:
+        description: "The dist-tag the version was published with."
+        value: ${{ jobs.publish.outputs.dist-tag }}
+      is-release:
+        description: "'true' if a release was published, otherwise 'false'."
+        value: ${{ jobs.publish.outputs.is-release }}
+
+concurrency:
+  # Pull requests: newer runs cancel older ones. Pushes: one run at a time per ref, never cancelled
+  # while running. A pending run can still be replaced by a newer one, but no release request is
+  # lost: each release run accounts for all release labels merged since the previous release.
+  group: publish-library-node-${{ inputs.working-directory }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  publish:
+    name: Publish Node.js library
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      version: ${{ steps.npm-version.outputs.version }}
+      dist-tag: ${{ steps.npm-version.outputs.dist-tag }}
+      is-release: ${{ steps.version.outputs.is-release }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: '0' # Fetch all tags to find the latest release
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Check package manager
+        shell: bash
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          if [[ "$PACKAGE_MANAGER" != "npm" && "$PACKAGE_MANAGER" != "pnpm" ]]; then
+            echo "::error::Unsupported package manager: ${PACKAGE_MANAGER}. Use npm or pnpm."
+            exit 1
+          fi
+
+      - uses: nsbno/platform-actions/.github/actions/tools/library-version@v2
+        id: version
+        with:
+          tag-prefix: ${{ inputs.tag-prefix }}
+          initial-version: ${{ inputs.initial-version }}
+
+      # npm versions can't be overwritten, so every snapshot gets a unique version, and snapshots
+      # get a dist-tag other than 'latest' so that `npm install <package>` keeps resolving releases.
+      - name: Compute npm version and dist-tag
+        id: npm-version
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          IS_RELEASE: ${{ steps.version.outputs.is-release }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SNAPSHOT_DIST_TAG: ${{ inputs.snapshot-dist-tag }}
+        run: |
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            version="$VERSION"
+            dist_tag="latest"
+          else
+            version="${VERSION}.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+            if [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "pull_request_target" ]]; then
+              dist_tag="pr-${PR_NUMBER}"
+            else
+              dist_tag="$SNAPSHOT_DIST_TAG"
+            fi
+          fi
+          if [[ -z "$dist_tag" || "$dist_tag" =~ ^v?[0-9] ]]; then
+            echo "::error::Invalid dist-tag '${dist_tag}'. A dist-tag must not be empty or look like a version."
+            exit 1
+          fi
+          echo "version=${version}" >>"$GITHUB_OUTPUT"
+          echo "dist-tag=${dist_tag}" >>"$GITHUB_OUTPUT"
+          echo "npm version: ${version} (dist-tag: ${dist_tag})"
+
+      - name: Check that release tag does not exist
+        if: steps.version.outputs.is-release == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null || git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists. Refusing to publish the release again."
+            exit 1
+          fi
+
+      - uses: nsbno/platform-actions/.github/actions/tools/npm@v2
+        if: inputs.package-manager == 'npm'
+        name: npm Build
+        with:
+          node-version: ${{ inputs.node-version }}
+          npm-operations: ${{ inputs.node-operations }}
+          working-directory: ${{ inputs.working-directory }}
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          git-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: nsbno/platform-actions/.github/actions/tools/pnpm@v2
+        if: inputs.package-manager == 'pnpm'
+        name: pnpm Build
+        with:
+          node-version: ${{ inputs.node-version }}
+          pnpm-operations: ${{ inputs.node-operations }}
+          working-directory: ${{ inputs.working-directory }}
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          git-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+          pnpm-version: ${{ inputs.pnpm-version }}
+
+      - name: Publish
+        id: publish
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          REGISTRY_URL: ${{ inputs.registry-url }}
+          VERSION: ${{ steps.npm-version.outputs.version }}
+          DIST_TAG: ${{ steps.npm-version.outputs.dist-tag }}
+        run: |
+          registry="${REGISTRY_URL%/}/"
+          registry_path="${registry#*:}" # //host/path/
+          TOKEN="$(printf '%s' "${NEXUS_USERNAME}:${NEXUS_PASSWORD}" | base64 -w0)"
+          echo "::add-mask::${TOKEN}"
+          npm config set "${registry_path}:_auth=${TOKEN}"
+
+          # Set the version in package.json for this run only. Nothing is committed.
+          npm pkg set "version=${VERSION}"
+          package="$(npm pkg get name | tr -d '"')"
+
+          if [[ "$PACKAGE_MANAGER" == "pnpm" ]]; then
+            # The version change leaves the working tree dirty, so pnpm's git checks are skipped.
+            pnpm publish --no-git-checks --tag "$DIST_TAG" --registry "$registry"
+          else
+            npm publish --tag "$DIST_TAG" --registry "$registry"
+          fi
+
+          {
+            echo "### Published"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Package | \`${package}@${VERSION}\` |"
+            echo "| dist-tag | \`${DIST_TAG}\` |"
+            echo "| Install | \`${PACKAGE_MANAGER} add ${package}@${VERSION}\` |"
+            echo ""
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.is-release == 'true' && steps.publish.outcome == 'success' && inputs.create-github-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TARGET_SHA: ${{ github.sha }}
+        run: gh release create "$TAG" --target "$TARGET_SHA" --title "$VERSION" --generate-notes
+
+      - name: Create release tag
+        if: steps.version.outputs.is-release == 'true' && steps.publish.outcome == 'success' && !inputs.create-github-release
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          git tag "$TAG" "$TARGET_SHA"
+          git push origin "refs/tags/${TAG}"
