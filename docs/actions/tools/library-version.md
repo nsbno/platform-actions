@@ -7,7 +7,7 @@ Computes a library version from the latest `<tag-prefix>X.Y.Z` git tag and the `
 library workflows for any build tool (Gradle, Maven, npm, ...).
 
 Used by [`publish-library.gradle.yml`](../../workflows/publish-library.gradle.md), which also documents
-the versioning rules in full.
+the versioning rules in full, and [`publish-library.node.yml`](../../workflows/publish-library.node.md).
 
 ## Example
 

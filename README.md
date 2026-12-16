@@ -98,6 +98,7 @@ This way, the correct tag will exist for the deploy stage.
 Workflows prefixed with publish publish libraries. Run them after the matching build or test workflow.
 
 - [`publish-library.gradle.yml`](docs/workflows/publish-library.gradle.md): publishes a Gradle library
+- [`publish-library.node.yml`](docs/workflows/publish-library.node.md): publishes a Node.js library (npm or pnpm)
   to Nexus after `test.gradle.yml`, with automatic releases from `release:major|minor|patch` PR labels.
   First time? See the [library releases setup guide](docs/guides/library-releases.md).
 
