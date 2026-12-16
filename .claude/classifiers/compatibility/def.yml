@@ -1,0 +1,13 @@
+version: 1
+description: "Is this change safe to re-release on the floating v2 tag, and is it only a routine tool upgrade?"
+model: opus
+tools: [findings, code]
+outputs:
+  result:
+    type: criteria
+    values: [pass, fail]
+    description: "pass: no existing v2 caller breaks or changes behaviour unexpectedly, and new interfaces are robust."
+  upgrade:
+    type: criteria
+    values: [routine, other]
+    description: "routine: the change only bumps versions of third-party tools, within the limits in the prompt."

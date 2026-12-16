@@ -1,0 +1,9 @@
+version: 1
+description: "Does this change follow GitHub Actions best practices and this repository's conventions?"
+model: sonnet
+tools: [findings, code]
+outputs:
+  result:
+    type: criteria
+    values: [pass, fail]
+    description: "pass: the workflows and actions are valid and follow the conventions in the prompt."

@@ -1,0 +1,9 @@
+version: 1
+description: "Does this change bring a security risk into the pipelines that deploy Vy to production?"
+model: opus
+tools: [findings, code]
+outputs:
+  result:
+    type: criteria
+    values: [pass, fail]
+    description: "pass: the change introduces no vulnerable package, no unpinned third-party action and no exploitable flow."
