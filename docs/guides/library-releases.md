@@ -58,11 +58,16 @@ version=0.0.0-LOCAL-SNAPSHOT
 
 ### Node.js: prepare `package.json`
 
-- The workflow sets `version` for each run, so the committed value doesn't matter. Use `0.0.0`.
+- The workflow sets `version` for each run, before the build, so the committed value doesn't matter.
+  Use `0.0.0`.
 - Remove `"private": true`, or npm refuses to publish.
 - Publish only the build output, e.g. `"files": ["dist"]`, and point `main`/`exports`/`types` at it.
 - `publishConfig.registry` is not needed. If you keep it, it must be
   `https://nexus.common-services.vydev.io/repository/npm-release/`.
+- A scoped package publishes to `registry-url` even if `.npmrc` maps its scope (`@scope:registry`) to
+  another registry for installs.
+- In a monorepo, give each published package its own `tag-prefix`. Don't depend on a separately
+  published sibling through `workspace:`.
 
 ## 4. Add the workflow
 

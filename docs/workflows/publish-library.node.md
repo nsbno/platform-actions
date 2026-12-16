@@ -12,7 +12,8 @@ This workflow only publishes. Testing is done by [`test.node.yml`](../../.github
 which the caller runs first and chains with `needs:`, so nothing is published if the tests fail.
 
 The workflow never pushes commits. The version comes from git tags and is written to `package.json` with
-`npm pkg set version=<version>` for the run only.
+`npm pkg set version=<version>` for the run only, before the build, so a build that reads the version sees
+the real one.
 
 First time using it in a repository? Follow the setup guide: [Library releases](../guides/library-releases.md).
 
@@ -31,11 +32,15 @@ permissions:
 jobs:
   test:
     uses: nsbno/platform-actions/.github/workflows/test.node.yml@v2
+    with:
+      node-version: "24"
     secrets: inherit
 
   publish:
     needs: test
     uses: nsbno/platform-actions/.github/workflows/publish-library.node.yml@v2
+    with:
+      node-version: "24"
     secrets: inherit
 ```
 
@@ -44,7 +49,9 @@ jobs:
   If the package builds in `prepublishOnly` or `prepack`, that runs too, so set `node-operations` to a
   cheap script or let the build run only once.
 - Inputs like `package-manager`, `node-version` and `working-directory` should be set the same way on
-  both jobs.
+  both jobs. The `node-version` defaults differ (`test.node.yml` uses `"20"`), so set it on both.
+- Call it from `pull_request`, not `pull_request_target`: the workflow refuses `pull_request_target`,
+  which would build fork code with the Nexus credentials.
 
 ## Permissions and secrets
 
@@ -66,7 +73,7 @@ the full list with descriptions and defaults. The most common ones:
 - `working-directory` (default `.`): the directory of the `package.json` to publish
 - `node-operations` (default `build`): script run before publishing
 - `registry-url` (default `https://nexus.common-services.vydev.io/repository/npm-release/`)
-- `snapshot-dist-tag` (default `snapshot`)
+- `snapshot-dist-tag` (default `snapshot`): must not be `latest`, which is reserved for releases
 - `tag-prefix` (default `v`), `initial-version` (default `0.0.0`) and `create-github-release` (default `true`)
 
 Outputs: `version`, `dist-tag` and `is-release` (`'true'` or `'false'`).
@@ -97,6 +104,19 @@ Same as for Gradle: the run fails before publishing if the release tag already e
 Release are created directly after a successful publish, default-branch runs never cancel each other, and
 PR runs cancel older runs for the same PR.
 
+If the release version is already in the registry but its tag is missing (for example because the tag
+step failed), the publish is skipped and the tag and GitHub Release are created. Re-running the failed run
+is enough.
+
+## Monorepos
+
+Call the workflow once per package, with its `working-directory`. Release tags are shared by the whole
+repository, so give each package its own `tag-prefix` (for example `my-lib-v`), as for Gradle. With the
+same prefix, the packages share one version line and their runs race to create the same tag.
+
+`workspace:` dependencies between packages that are published separately are not supported: pnpm replaces
+them with the sibling's committed version (`0.0.0`), which is never published.
+
 ## Job summary
 
 The job summary shows the latest release, the release labels, the published version and dist-tag, and on
@@ -109,8 +129,10 @@ See also the [Gradle common errors](publish-library.gradle.md#common-errors), wh
 | Message | Fix |
 |---|---|
 | `Unsupported package manager` | Set `package-manager` to `pnpm` or `npm` |
-| `You cannot publish over the previously published versions` | The release version already exists in Nexus. Tag it (see the [setup guide](../guides/library-releases.md)) so the next release gets a higher version |
+| `You cannot publish over the previously published versions` | A snapshot version already exists, or a release could not be checked in the registry. For a release, tag it (see the [setup guide](../guides/library-releases.md)) so the next release gets a higher version |
 | `401`/`403` from the registry | Check `NEXUS_USERNAME`/`NEXUS_PASSWORD`, and that `publishConfig.registry` in `package.json` matches `registry-url` or is removed |
+| `does not support pull_request_target` | Call the workflow from a `pull_request` trigger |
+| `Snapshots can't use the 'latest' dist-tag` | Set `snapshot-dist-tag` to something other than `latest` |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | Commit an up-to-date `pnpm-lock.yaml` |
 
 ## Skipping bot pull requests
