@@ -24,6 +24,9 @@ runs:
       if: inputs.environment != ''
       shell: bash
       run: |
-        MAPPING='${{ steps.set-mapping.outputs.mapping }}'
-        DIRECTORY=$(echo "$MAPPING" | jq -r --arg env "${{ inputs.environment }}" '.[$env]')
+        MAPPING="${STEPS_SET_MAPPING_OUTPUTS_MAPPING}"
+        DIRECTORY=$(echo "$MAPPING" | jq -r --arg env "${INPUTS_ENVIRONMENT}" '.[$env]')
         echo "directory=$DIRECTORY" >> $GITHUB_OUTPUT
+      env:
+        STEPS_SET_MAPPING_OUTPUTS_MAPPING: ${{ steps.set-mapping.outputs.mapping }}
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}

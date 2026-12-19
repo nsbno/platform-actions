@@ -18,11 +18,13 @@ on:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       # Note this update workflow can also be used as a rollback tool.
       # For that reason, it's best to pin `actions/checkout` to a known, stable version
       # (typically, about two releases back).
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6 # zizmor: ignore[artipacked] needs credentials to push the tag
         with:
           fetch-depth: 0
       - name: Git config
@@ -30,6 +32,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Tag new target
-        run: git tag -f ${{ github.event.inputs.major_version }} ${{ github.event.inputs.target }}
+        run: git tag -f ${GITHUB_EVENT_INPUTS_MAJOR_VERSION} ${GITHUB_EVENT_INPUTS_TARGET}
+        env:
+          GITHUB_EVENT_INPUTS_MAJOR_VERSION: ${{ github.event.inputs.major_version }}
+          GITHUB_EVENT_INPUTS_TARGET: ${{ github.event.inputs.target }}
       - name: Push new tag
-        run: git push origin ${{ github.event.inputs.major_version }} --force
+        run: git push origin ${GITHUB_EVENT_INPUTS_MAJOR_VERSION} --force
+        env:
+          GITHUB_EVENT_INPUTS_MAJOR_VERSION: ${{ github.event.inputs.major_version }}

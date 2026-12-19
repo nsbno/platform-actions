@@ -25,7 +25,7 @@ jobs:
     environment: Test
     steps:
       - name: Authenticate with AWS
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: "arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}"
@@ -35,17 +35,20 @@ jobs:
         shell: bash
         run: |
           # Get all App Runner services with "pr-" prefix
-          PREVIEW_SERVICES=$(aws apprunner list-services --region ${{ vars.AWS_REGION }} \
+          PREVIEW_SERVICES=$(aws apprunner list-services --region ${VARS_AWS_REGION} \
             --query "ServiceSummaryList[?starts_with(ServiceName, 'pr-')].{Name:ServiceName,Arn:ServiceArn}" --output json)
           # Ensure proper JSON escaping for GitHub Actions output
           echo "preview_services=$(echo "$PREVIEW_SERVICES" | jq -c .)" >> $GITHUB_OUTPUT
           echo "Found $(echo "$PREVIEW_SERVICES" | jq 'length') preview services"
+        env:
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
 
       - name: Identify inactive services (older than ${{ inputs.days-to-keep }} days)
         id: identify-inactive
         shell: bash
         env:
           PREVIEW_SERVICES: ${{ steps.list-previews.outputs.preview_services }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           # Get current timestamp in seconds
           CURRENT_TIME=$(date +%s)
@@ -64,7 +67,7 @@ jobs:
             echo "Checking service: $SERVICE_NAME"
 
             # Get service details including last deployment time
-            SERVICE_DETAILS=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${{ vars.AWS_REGION }})
+            SERVICE_DETAILS=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${VARS_AWS_REGION})
 
             # Get the last deployment time
             LAST_DEPLOYMENT=$(echo "$SERVICE_DETAILS" | jq -r '.Service.CreatedAt')
@@ -106,13 +109,14 @@ jobs:
         shell: bash
         env:
           INACTIVE_PREVIEWS: ${{ steps.identify-inactive.outputs.inactive_previews }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           echo "$INACTIVE_PREVIEWS" | jq -c '.[]' | while read -r SERVICE; do
             SERVICE_NAME=$(echo "$SERVICE" | jq -r '.name')
             SERVICE_ARN=$(echo "$SERVICE" | jq -r '.arn')
 
             echo "Deleting App Runner service: $SERVICE_NAME"
-            aws apprunner delete-service --service-arn "$SERVICE_ARN" --region ${{ vars.AWS_REGION }}
+            aws apprunner delete-service --service-arn "$SERVICE_ARN" --region ${VARS_AWS_REGION}
 
             if [ $? -eq 0 ]; then
               echo "Successfully deleted App Runner service: $SERVICE_NAME"
@@ -126,6 +130,7 @@ jobs:
         shell: bash
         env:
           INACTIVE_PREVIEWS: ${{ steps.identify-inactive.outputs.inactive_previews }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           # Process each inactive service
           echo "$INACTIVE_PREVIEWS" | jq -c '.[]' | while read -r SERVICE; do
@@ -149,7 +154,7 @@ jobs:
 
             for LOG_GROUP in $LOG_GROUPS; do
               echo "Deleting log group: $LOG_GROUP"
-              aws logs delete-log-group --log-group-name "$LOG_GROUP" --region ${{ vars.AWS_REGION }} 
+              aws logs delete-log-group --log-group-name "$LOG_GROUP" --region ${VARS_AWS_REGION} 
               if [ $? -eq 0 ]; then
                 echo "Successfully deleted: $LOG_GROUP"
               else
@@ -197,7 +202,7 @@ jobs:
     environment: Test
     steps:
       - name: Authenticate with AWS
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: "arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}"
@@ -207,7 +212,7 @@ jobs:
         shell: bash
         run: |
           # Get all ECS services in the default cluster with "pr-" prefix
-          ALL_SERVICES=$(aws ecs list-services --cluster default --region ${{ vars.AWS_REGION }} --query "serviceArns" --output json)
+          ALL_SERVICES=$(aws ecs list-services --cluster default --region ${VARS_AWS_REGION} --query "serviceArns" --output json)
 
           # Filter to only pr- prefixed services and get their details
           PREVIEW_SERVICES="[]"
@@ -220,12 +225,15 @@ jobs:
 
           echo "preview_services=$(echo "$PREVIEW_SERVICES" | jq -c .)" >> $GITHUB_OUTPUT
           echo "Found $(echo "$PREVIEW_SERVICES" | jq 'length') preview ECS Express services"
+        env:
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
 
       - name: Identify inactive services (older than ${{ inputs.days-to-keep }} days)
         id: identify-inactive
         shell: bash
         env:
           PREVIEW_SERVICES: ${{ steps.list-previews.outputs.preview_services }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           CURRENT_TIME=$(date +%s)
           INACTIVE_THRESHOLD=$((${{ inputs.days-to-keep }} * 24 * 60 * 60))
@@ -241,7 +249,7 @@ jobs:
             echo "Checking service: $SERVICE_NAME"
 
             # Get service details including creation time
-            SERVICE_DETAILS=$(aws ecs describe-services --cluster default --services "$SERVICE_ARN" --region ${{ vars.AWS_REGION }} --query "services[0]" --output json)
+            SERVICE_DETAILS=$(aws ecs describe-services --cluster default --services "$SERVICE_ARN" --region ${VARS_AWS_REGION} --query "services[0]" --output json)
 
             CREATED_AT=$(echo "$SERVICE_DETAILS" | jq -r '.createdAt')
 
@@ -279,6 +287,7 @@ jobs:
         shell: bash
         env:
           INACTIVE_PREVIEWS: ${{ steps.identify-inactive.outputs.inactive_previews }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           echo "$INACTIVE_PREVIEWS" | jq -c '.[]' | while read -r SERVICE; do
             SERVICE_NAME=$(echo "$SERVICE" | jq -r '.name')
@@ -289,7 +298,7 @@ jobs:
             set +e
             DELETE_OUTPUT=$(aws ecs delete-express-gateway-service \
               --service-arn "$SERVICE_ARN" \
-              --region "${{ vars.AWS_REGION }}" 2>&1)
+              --region "${VARS_AWS_REGION}" 2>&1)
             DELETE_EXIT=$?
             set -e
 
@@ -305,6 +314,7 @@ jobs:
         shell: bash
         env:
           INACTIVE_PREVIEWS: ${{ steps.identify-inactive.outputs.inactive_previews }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           echo "$INACTIVE_PREVIEWS" | jq -c '.[]' | while read -r SERVICE; do
             SERVICE_NAME=$(echo "$SERVICE" | jq -r '.name')
@@ -327,7 +337,7 @@ jobs:
 
             for LOG_GROUP in $LOG_GROUPS; do
               echo "Deleting log group: $LOG_GROUP"
-              aws logs delete-log-group --log-group-name "$LOG_GROUP" --region ${{ vars.AWS_REGION }}
+              aws logs delete-log-group --log-group-name "$LOG_GROUP" --region ${VARS_AWS_REGION}
               if [ $? -eq 0 ]; then
                 echo "Successfully deleted: $LOG_GROUP"
               else
@@ -384,7 +394,7 @@ jobs:
         id: get-config
         run: |
           REPO_NAME="${{ github.repository }}"
-          SERVICE_NAME="${{ inputs.service-name }}"
+          SERVICE_NAME="${INPUTS_SERVICE_NAME}"
           if [ -z "$SERVICE_NAME" ]; then
             SERVICE_NAME="${REPO_NAME##*/}"
           fi
@@ -400,11 +410,13 @@ jobs:
           else
             echo "preview-bucket=${PREVIEW_BUCKET}" >> $GITHUB_OUTPUT
           fi
+        env:
+          INPUTS_SERVICE_NAME: ${{ inputs.service-name }}
 
       - name: Delete stale preview deployments
         if: steps.get-config.outputs.preview-bucket != ''
         run: |
-          BUCKET="${{ steps.get-config.outputs.preview-bucket }}"
+          BUCKET="${STEPS_GET_CONFIG_OUTPUTS_PREVIEW_BUCKET}"
           CUTOFF_SECONDS=$(( ${{ inputs.days-to-keep }} * 24 * 60 * 60 ))
           CURRENT_TIME=$(date +%s)
 
@@ -438,3 +450,5 @@ jobs:
           done
 
           echo "Cleanup completed"
+        env:
+          STEPS_GET_CONFIG_OUTPUTS_PREVIEW_BUCKET: ${{ steps.get-config.outputs.preview-bucket }}

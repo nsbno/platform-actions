@@ -43,6 +43,8 @@ runs:
         DATADOG_SITE: ${{ inputs.datadog-site }}
         DD_GIT_COMMIT_SHA: '${{ inputs.git-commit-sha }}'
         DD_GIT_REPOSITORY_URL: '${{ inputs.git-repository-url }}'
+        INPUTS_DATADOG_CI_VERSION_SHA: ${{ inputs.datadog-ci-version-sha }}
+        INPUTS_COMMAND: ${{ inputs.command }}
       run: |
         docker run --rm \
           -e DATADOG_API_KEY \
@@ -54,5 +56,5 @@ runs:
           -e GIT_CONFIG_VALUE_0=/workspace \
           -v "${{ github.workspace }}:/workspace" \
           -w /workspace \
-          public.ecr.aws/datadog/ci@${{ inputs.datadog-ci-version-sha }} \
-          ${{ inputs.command }}
+          public.ecr.aws/datadog/ci@${INPUTS_DATADOG_CI_VERSION_SHA} \
+          ${INPUTS_COMMAND}

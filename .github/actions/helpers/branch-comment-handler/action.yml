@@ -44,11 +44,13 @@ runs:
       id: deploy-status
       shell: bash
       run: |
-        if [ "${{ inputs.job-status }}" == "failure" ]; then
+        if [ "${INPUTS_JOB_STATUS}" == "failure" ]; then
           echo "DEPLOY_STATUS=failure" >> $GITHUB_OUTPUT
         else
           echo "DEPLOY_STATUS=success" >> $GITHUB_OUTPUT
         fi
+      env:
+        INPUTS_JOB_STATUS: ${{ inputs.job-status }}
 
     # use the GitHub CLI to update the deployment status that was initiated by the branch-comment-handler action
     - name: Create a deployment status
@@ -56,6 +58,8 @@ runs:
         GH_REPO: ${{ inputs.github-repository }}
         GH_TOKEN: ${{ inputs.github-token }}
         DEPLOY_STATUS: ${{ steps.deploy-status.outputs.DEPLOY_STATUS }}
+        INPUTS_DEPLOYMENT_ID: ${{ inputs.deployment-id }}
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}
       shell: bash
       run: |
         if [ -z "${DEPLOY_STATUS}" ]; then
@@ -64,8 +68,8 @@ runs:
         
         gh api \
           --method POST \
-          repos/{owner}/{repo}/deployments/${{ inputs.deployment-id }}/statuses \
-          -f environment='${{ inputs.environment }}' \
+          repos/{owner}/{repo}/deployments/${INPUTS_DEPLOYMENT_ID}/statuses \
+          -f environment="${INPUTS_ENVIRONMENT}" \
           -f state=${DEPLOY_STATUS}
 
     # use the GitHub CLI to remove the non-sticky lock that was created by the branch-comment-handler action
@@ -73,13 +77,14 @@ runs:
       env:
         GH_REPO: ${{ inputs.github-repository }}
         GH_TOKEN: ${{ inputs.github-token }}
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}
       shell: bash
       run: |
-        if gh api repos/{owner}/{repo}/git/refs/heads/${{ inputs.environment }}-branch-deploy-lock 2>/dev/null; then
+        if gh api repos/{owner}/{repo}/git/refs/heads/${INPUTS_ENVIRONMENT}-branch-deploy-lock 2>/dev/null; then
          echo "Lock exists, removing it..."
          gh api \
            --method DELETE \
-           repos/{owner}/{repo}/git/refs/heads/${{ inputs.environment }}-branch-deploy-lock
+           repos/{owner}/{repo}/git/refs/heads/${INPUTS_ENVIRONMENT}-branch-deploy-lock
         else
          echo "Lock does not exist (already cleaned up or never created), skipping deletion..."
         fi
@@ -90,11 +95,13 @@ runs:
       env:
         GH_REPO: ${{ inputs.github-repository }}
         GH_TOKEN: ${{ inputs.github-token }}
+        INPUTS_COMMENT_ID: ${{ inputs.comment-id }}
+        INPUTS_INITIAL_REACTION_ID: ${{ inputs.initial-reaction-id }}
       shell: bash
       run: |
         gh api \
           --method DELETE \
-          repos/{owner}/{repo}/issues/comments/${{ inputs.comment-id }}/reactions/${{ inputs.initial-reaction-id }}
+          repos/{owner}/{repo}/issues/comments/${INPUTS_COMMENT_ID}/reactions/${INPUTS_INITIAL_REACTION_ID}
 
     # if the deployment was successful, add a 'rocket' reaction to the comment that triggered the deployment
     - name: rocket reaction

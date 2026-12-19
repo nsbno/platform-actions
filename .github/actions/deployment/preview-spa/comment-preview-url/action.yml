@@ -24,7 +24,7 @@ runs:
     - name: Comment on PR with Preview URL
       shell: bash
       run: |
-        PREVIEW_URL="https://pr-${{ inputs.pr-number }}.${{ inputs.preview-domain-name }}"
+        PREVIEW_URL="https://pr-${INPUTS_PR_NUMBER}.${INPUTS_PREVIEW_DOMAIN_NAME}"
 
         COMMENT_BODY=$(cat <<EOF
           ## Preview Deployment Information
@@ -37,7 +37,10 @@ runs:
 
         gh api \
           --method POST \
-          repos/${{ inputs.github-repository }}/issues/${{ inputs.pr-number }}/comments \
+          repos/${INPUTS_GITHUB_REPOSITORY}/issues/${INPUTS_PR_NUMBER}/comments \
           -f body="${COMMENT_BODY}"
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUTS_PR_NUMBER: ${{ inputs.pr-number }}
+        INPUTS_PREVIEW_DOMAIN_NAME: ${{ inputs.preview-domain-name }}
+        INPUTS_GITHUB_REPOSITORY: ${{ inputs.github-repository }}

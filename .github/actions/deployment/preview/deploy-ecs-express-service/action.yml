@@ -50,11 +50,17 @@ runs:
       shell: bash
       id: set-service-variables
       run: |
-        echo "service_name=pr-${{ inputs.git-event-number }}-${{ inputs.service-name }}" >> $GITHUB_OUTPUT
-        echo "image_uri=${{ inputs.ecr-image-base }}:${{ inputs.git-sha }}" >> $GITHUB_OUTPUT
-        echo "execution_role_arn=arn:aws:iam::${{ inputs.aws-account-id }}:role/${{inputs.service-name}}-preview-ecs-execution" >> $GITHUB_OUTPUT
-        echo "infrastructure_role_arn=arn:aws:iam::${{ inputs.aws-account-id }}:role/${{inputs.service-name}}-preview-ecs-infrastructure" >> $GITHUB_OUTPUT
-        echo "task_tole_arn=arn:aws:iam::${{ inputs.aws-account-id }}:role/${{inputs.service-name}}-preview-ecs-task" >> $GITHUB_OUTPUT
+        echo "service_name=pr-${INPUTS_GIT_EVENT_NUMBER}-${INPUTS_SERVICE_NAME}" >> $GITHUB_OUTPUT
+        echo "image_uri=${INPUTS_ECR_IMAGE_BASE}:${INPUTS_GIT_SHA}" >> $GITHUB_OUTPUT
+        echo "execution_role_arn=arn:aws:iam::${INPUTS_AWS_ACCOUNT_ID}:role/${INPUTS_SERVICE_NAME}-preview-ecs-execution" >> $GITHUB_OUTPUT
+        echo "infrastructure_role_arn=arn:aws:iam::${INPUTS_AWS_ACCOUNT_ID}:role/${INPUTS_SERVICE_NAME}-preview-ecs-infrastructure" >> $GITHUB_OUTPUT
+        echo "task_tole_arn=arn:aws:iam::${INPUTS_AWS_ACCOUNT_ID}:role/${INPUTS_SERVICE_NAME}-preview-ecs-task" >> $GITHUB_OUTPUT
+      env:
+        INPUTS_GIT_EVENT_NUMBER: ${{ inputs.git-event-number }}
+        INPUTS_SERVICE_NAME: ${{inputs.service-name}}
+        INPUTS_ECR_IMAGE_BASE: ${{ inputs.ecr-image-base }}
+        INPUTS_GIT_SHA: ${{ inputs.git-sha }}
+        INPUTS_AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
 
     - name: Get shared VPC config
       id: vpc-config
@@ -62,23 +68,25 @@ runs:
       shell: bash
       run: |
         echo "security_group_id=$(aws ssm get-parameter \
-          --name /__deployment__/${{ inputs.service-name }}/frontend_preview_security_group_id \
+          --name /__deployment__/${INPUTS_SERVICE_NAME}/frontend_preview_security_group_id \
           --query Parameter.Value --output text)" >> $GITHUB_OUTPUT
         echo "subnet_ids=$(aws ssm get-parameter \
-          --name /__deployment__/${{ inputs.service-name }}/frontend_preview_subnet_ids \
+          --name /__deployment__/${INPUTS_SERVICE_NAME}/frontend_preview_subnet_ids \
           --query Parameter.Value --output text)" >> $GITHUB_OUTPUT
+      env:
+        INPUTS_SERVICE_NAME: ${{ inputs.service-name }}
 
     - name: Check if Service exists
       id: check-service
       shell: bash
       run: |
-        SERVICE_NAME="${{ steps.set-service-variables.outputs.service_name }}"
-        SERVICE_ARN="arn:aws:ecs:${{ inputs.aws-region }}:${{ inputs.aws-account-id }}:service/default/${SERVICE_NAME}"
+        SERVICE_NAME="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME}"
+        SERVICE_ARN="arn:aws:ecs:${INPUTS_AWS_REGION}:${INPUTS_AWS_ACCOUNT_ID}:service/default/${SERVICE_NAME}"
 
         set +e
         DESCRIBE_OUTPUT=$(aws ecs describe-express-gateway-service \
           --service-arn "$SERVICE_ARN" \
-          --region "${{ inputs.aws-region }}" 2>&1)
+          --region "${INPUTS_AWS_REGION}" 2>&1)
         DESCRIBE_EXIT=$?
         set -e
 
@@ -99,6 +107,10 @@ runs:
           echo "Failed to describe service: $DESCRIBE_OUTPUT"
           exit 1
         fi
+      env:
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
+        INPUTS_AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
 
     - name: Warn if VPC config needs to change
       id: delete-for-vpc-change
@@ -118,13 +130,15 @@ runs:
       shell: bash
       env:
         CUSTOM_ENV_VARS: ${{ inputs.custom-env-variables }}
+        INPUTS_SERVICE_NAME: ${{ inputs.service-name }}
+        INPUTS_GIT_EVENT_NUMBER: ${{ inputs.git-event-number }}
       run: |
         ENV_VARS_JSON="{}"
         AUTH_URL_JSON="{}"
 
         # Path is expected to include `env_vars` or `secrets` after `service_name`
         PARAMS_FILE=$(mktemp)
-        aws ssm get-parameters-by-path --path "/__${{ inputs.service-name }}__/" --recursive --query "Parameters" --output json > "$PARAMS_FILE"
+        aws ssm get-parameters-by-path --path "/__${INPUTS_SERVICE_NAME}__/" --recursive --query "Parameters" --output json > "$PARAMS_FILE"
 
         if [ -s "$PARAMS_FILE" ] && [ "$(cat "$PARAMS_FILE")" != "[]" ]; then
           # Process each parameter
@@ -138,7 +152,7 @@ runs:
 
             if [[ "$NAME" == "AUTH_URL" ]]; then
               ENV_VAR_VALUE=$(echo "$ROW" | jq -r '.Value')
-              PR_PREFIX="pr-${{ inputs.git-event-number }}."
+              PR_PREFIX="pr-${INPUTS_GIT_EVENT_NUMBER}."
 
               # Insert PR prefix right after https:// and before the first dot in the hostname
               AUTH_URL=$(echo "$ENV_VAR_VALUE" | sed -E "s#^(https://)([^./]+)#\1${PR_PREFIX}\2#")
@@ -180,6 +194,17 @@ runs:
         ENV_VARS_CONFIG: ${{ steps.prepare-env-vars.outputs.env_vars_config }}
         PLAINTEXT_ENV_VARS: ${{ steps.prepare-env-vars.outputs.plaintext_env_vars }}
         HEALTH_CHECK_ENDPOINT: ${{ inputs.health-endpoint }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI: ${{ steps.set-service-variables.outputs.image_uri }}
+        INPUTS_SERVICE_PORT: ${{ inputs.service-port }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_EXECUTION_ROLE_ARN: ${{ steps.set-service-variables.outputs.execution_role_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_INFRASTRUCTURE_ROLE_ARN: ${{ steps.set-service-variables.outputs.infrastructure_role_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_TASK_TOLE_ARN: ${{ steps.set-service-variables.outputs.task_tole_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}
+        INPUTS_USE_SHARED_VPC: ${{ inputs.use-shared-vpc }}
+        STEPS_VPC_CONFIG_OUTPUTS_SECURITY_GROUP_ID: ${{ steps.vpc-config.outputs.security_group_id }}
+        STEPS_VPC_CONFIG_OUTPUTS_SUBNET_IDS: ${{ steps.vpc-config.outputs.subnet_ids }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
+        INPUTS_AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
       run: |
         secrets="$(jq -c '[to_entries[] | {name: .key, valueFrom: .value}]' <<< "$ENV_VARS_CONFIG")"
         plaintext="$(jq -c '[to_entries[] | {name: .key, value: .value}]' <<< "$PLAINTEXT_ENV_VARS")"
@@ -188,8 +213,8 @@ runs:
         echo "Plaintext: $plaintext"
         
         primary_container="$(jq -n \
-          --arg image "${{ steps.set-service-variables.outputs.image_uri }}" \
-          --argjson port "${{ inputs.service-port }}" \
+          --arg image "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI}" \
+          --argjson port "${INPUTS_SERVICE_PORT}" \
           --argjson secrets "$secrets" \
           --argjson plaintext "$plaintext" \
           '{
@@ -201,28 +226,28 @@ runs:
           
         echo "$primary_container"
   
-        executionRoleArn="${{ steps.set-service-variables.outputs.execution_role_arn }}"
-        infrastructureRoleArn="${{ steps.set-service-variables.outputs.infrastructure_role_arn }}"
-        taskRoleArn="${{ steps.set-service-variables.outputs.task_tole_arn }}"
-        echo "Deploying Preview: ${{ steps.set-service-variables.outputs.service_name }} ($executionRoleArn, $infrastructureRoleArn, $taskRoleArn)..."
+        executionRoleArn="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_EXECUTION_ROLE_ARN}"
+        infrastructureRoleArn="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_INFRASTRUCTURE_ROLE_ARN}"
+        taskRoleArn="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_TASK_TOLE_ARN}"
+        echo "Deploying Preview: ${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME} ($executionRoleArn, $infrastructureRoleArn, $taskRoleArn)..."
 
         VPC_ARGS=()
-        if [[ "${{ inputs.use-shared-vpc }}" == "true" ]]; then
-          VPC_ARGS+=(--network-configuration "securityGroups=[${{ steps.vpc-config.outputs.security_group_id }}],subnets=[${{ steps.vpc-config.outputs.subnet_ids }}]")
+        if [[ "${INPUTS_USE_SHARED_VPC}" == "true" ]]; then
+          VPC_ARGS+=(--network-configuration "securityGroups=[${STEPS_VPC_CONFIG_OUTPUTS_SECURITY_GROUP_ID}],subnets=[${STEPS_VPC_CONFIG_OUTPUTS_SUBNET_IDS}]")
         fi
         
         aws ecs create-express-gateway-service \
-          --service-name "${{ steps.set-service-variables.outputs.service_name }}" \
+          --service-name "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME}" \
           --execution-role-arn "$executionRoleArn" \
           --task-role-arn "$taskRoleArn" \
           --infrastructure-role-arn "$infrastructureRoleArn" \
           --primary-container "$primary_container" \
           --health-check-path "$HEALTH_CHECK_ENDPOINT" \
           --scaling-target '{"minTaskCount": 1, "maxTaskCount": 1}' \
-          --region "${{ inputs.aws-region }}" \
+          --region "${INPUTS_AWS_REGION}" \
           "${VPC_ARGS[@]}"
         
-        serviceArn="arn:aws:ecs:${{ inputs.aws-region }}:${{ inputs.aws-account-id }}:service/default/${{ steps.set-service-variables.outputs.service_name }}"
+        serviceArn="arn:aws:ecs:${INPUTS_AWS_REGION}:${INPUTS_AWS_ACCOUNT_ID}:service/default/${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME}"
         echo "Deployment started! $serviceArn"
         echo "service_arn=$serviceArn" >> $GITHUB_OUTPUT
 
@@ -234,13 +259,20 @@ runs:
         ENV_VARS_CONFIG: ${{ steps.prepare-env-vars.outputs.env_vars_config }}
         PLAINTEXT_ENV_VARS: ${{ steps.prepare-env-vars.outputs.plaintext_env_vars }}
         HEALTH_CHECK_ENDPOINT: ${{ inputs.health-endpoint }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI: ${{ steps.set-service-variables.outputs.image_uri }}
+        INPUTS_SERVICE_PORT: ${{ inputs.service-port }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_EXECUTION_ROLE_ARN: ${{ steps.set-service-variables.outputs.execution_role_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_TASK_TOLE_ARN: ${{ steps.set-service-variables.outputs.task_tole_arn }}
+        STEPS_CHECK_SERVICE_OUTPUTS_SERVICE_ARN: ${{ steps.check-service.outputs.service_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
       run: |
         secrets="$(jq -c '[to_entries[] | {name: .key, valueFrom: .value}]' <<< "$ENV_VARS_CONFIG")"
         plaintext="$(jq -c '[to_entries[] | {name: .key, value: .value}]' <<< "$PLAINTEXT_ENV_VARS")"
 
         primary_container="$(jq -n \
-          --arg image "${{ steps.set-service-variables.outputs.image_uri }}" \
-          --argjson port "${{ inputs.service-port }}" \
+          --arg image "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI}" \
+          --argjson port "${INPUTS_SERVICE_PORT}" \
           --argjson secrets "$secrets" \
           --argjson plaintext "$plaintext" \
           '{
@@ -250,10 +282,10 @@ runs:
             secrets: $secrets
           }')"
 
-        executionRoleArn="${{ steps.set-service-variables.outputs.execution_role_arn }}"
-        taskRoleArn="${{ steps.set-service-variables.outputs.task_tole_arn }}"
-        SERVICE_ARN="${{ steps.check-service.outputs.service_arn }}"
-        echo "Updating Preview: ${{ steps.set-service-variables.outputs.service_name }} ($SERVICE_ARN)..."
+        executionRoleArn="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_EXECUTION_ROLE_ARN}"
+        taskRoleArn="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_TASK_TOLE_ARN}"
+        SERVICE_ARN="${STEPS_CHECK_SERVICE_OUTPUTS_SERVICE_ARN}"
+        echo "Updating Preview: ${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME} ($SERVICE_ARN)..."
 
         aws ecs update-express-gateway-service \
           --service-arn "$SERVICE_ARN" \
@@ -262,7 +294,7 @@ runs:
           --primary-container "$primary_container" \
           --health-check-path "$HEALTH_CHECK_ENDPOINT" \
           --scaling-target '{"minTaskCount": 1, "maxTaskCount": 1}' \
-          --region "${{ inputs.aws-region }}"
+          --region "${INPUTS_AWS_REGION}"
 
         echo "Update started! $SERVICE_ARN"
         echo "service_arn=$SERVICE_ARN" >> $GITHUB_OUTPUT
@@ -271,11 +303,10 @@ runs:
       id: wait-for-service
       shell: bash
       run: |
-        SERVICE_ARN="${{ steps.create-service.outputs.service_arn || steps.update-service.outputs.service_arn }}"
-        PREVIOUS_DEPLOYMENT_ARN="${{ steps.check-service.outputs.previous_deployment_arn }}"
+        PREVIOUS_DEPLOYMENT_ARN="${STEPS_CHECK_SERVICE_OUTPUTS_PREVIOUS_DEPLOYMENT_ARN}"
 
         for i in {1..60}; do
-          SERVICE_JSON=$(aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" --region ${{ inputs.aws-region }})
+          SERVICE_JSON=$(aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" --region ${INPUTS_AWS_REGION})
           STATUS=$(echo "$SERVICE_JSON" | jq -r '.service.status.statusCode')
           STATUS_REASON=$(echo "$SERVICE_JSON" | jq -r '.service.status.statusReason // ""')
           DEPLOYMENT_ARN=$(echo "$SERVICE_JSON" | jq -r '.service.currentDeployment // ""')
@@ -311,7 +342,7 @@ runs:
 
         echo "Waiting for deployment $DEPLOYMENT_ARN to finish rolling out (task started and passing health checks)..."
         for i in {1..60}; do
-          DEPLOYMENT_JSON=$(aws ecs describe-service-deployments --service-deployment-arns "$DEPLOYMENT_ARN" --region ${{ inputs.aws-region }})
+          DEPLOYMENT_JSON=$(aws ecs describe-service-deployments --service-deployment-arns "$DEPLOYMENT_ARN" --region ${INPUTS_AWS_REGION})
           DEPLOYMENT_STATUS=$(echo "$DEPLOYMENT_JSON" | jq -r '.serviceDeployments[0].status // ""')
           DEPLOYMENT_STATUS_REASON=$(echo "$DEPLOYMENT_JSON" | jq -r '.serviceDeployments[0].statusReason // ""')
           LIFECYCLE_STAGE=$(echo "$DEPLOYMENT_JSON" | jq -r '.serviceDeployments[0].lifecycleStage // ""')
@@ -341,3 +372,7 @@ runs:
         fi
 
         echo "service_url=${SERVICE_URL}" >> $GITHUB_OUTPUT
+      env:
+        STEPS_CHECK_SERVICE_OUTPUTS_PREVIOUS_DEPLOYMENT_ARN: ${{ steps.check-service.outputs.previous_deployment_arn }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
+        SERVICE_ARN: ${{ steps.create-service.outputs.service_arn || steps.update-service.outputs.service_arn }}

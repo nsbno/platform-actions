@@ -146,7 +146,7 @@ runs:
       shell: bash
       if: steps.params.outputs.ecs_service_name != ''
       run: |
-        ECS_SERVICE_NAME=${{ steps.params.outputs.ecs_service_name }}
+        ECS_SERVICE_NAME=${STEPS_PARAMS_OUTPUTS_ECS_SERVICE_NAME}
         PARAMS=$(aws ssm get-parameters-by-path --path "/__deployment__/applications/${ECS_SERVICE_NAME}/" --query "Parameters")
         for ROW in $(echo "$PARAMS" | jq -c '.[]'); do
           NAME=$(echo "$ROW" | jq -r '.Name' | rev | cut -d"/" -f1  | rev)
@@ -155,6 +155,8 @@ runs:
           echo "VALUE=$VALUE"
           echo "$NAME=$VALUE" >> $GITHUB_OUTPUT
         done
+      env:
+        STEPS_PARAMS_OUTPUTS_ECS_SERVICE_NAME: ${{ steps.params.outputs.ecs_service_name }}
 
     - name: Get central deployment account ID
       id: central-account

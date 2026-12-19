@@ -53,7 +53,9 @@ jobs:
       environments: ${{ steps.envs.outputs.environments || steps.single-env.outputs.environments }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: nsbno/platform-actions/.github/actions/helpers/get-environments@v2
         if: ${{ inputs.environment == '' }}
         id: envs
@@ -64,7 +66,9 @@ jobs:
         if: ${{ inputs.environment != '' }}
         id: single-env
         run: |
-          echo "environments=[\"${{ inputs.environment }}\"]" >> $GITHUB_OUTPUT
+          echo "environments=[\"${INPUTS_ENVIRONMENT}\"]" >> $GITHUB_OUTPUT
+        env:
+          INPUTS_ENVIRONMENT: ${{ inputs.environment }}
 
   terraform-plan:
     name: Terraform Plan
@@ -85,10 +89,11 @@ jobs:
     environment: ${{ matrix.environment }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branch deploys)
           ref: ${{ inputs.git-sha }}
+          persist-credentials: false
 
       - name: Run Terraform Plan
         uses: nsbno/platform-actions/.github/actions/helpers/has-terraform-changed@v2
@@ -111,6 +116,7 @@ jobs:
           ENVIRONMENT: ${{ matrix.environment }}
           WORKING_DIRECTORY: ${{ inputs.working-directory }}
           ANY_CHANGED: ${{ steps.changed-files.outputs.any-changed }}
+          STEPS_CHANGED_FILES_OUTPUTS_STDOUT: ${{ steps.changed-files.outputs.stdout }}
         run: |
           if [ -n "$WORKING_DIRECTORY" ] && [ "$WORKING_DIRECTORY" != "." ]; then
             WORKING_DIRECTORY_SUFFIX=" in ${WORKING_DIRECTORY}"
@@ -122,7 +128,7 @@ jobs:
 
           if [ "$ANY_CHANGED" == "true" ]; then
             PLAN_OUTPUT=$(cat << 'PLANEOF'
-          ${{ steps.changed-files.outputs.stdout }}
+          ${STEPS_CHANGED_FILES_OUTPUTS_STDOUT}
           PLANEOF
             )
 
@@ -154,7 +160,7 @@ jobs:
 
       - name: Upload plan artifact
         if: steps.changed-files.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: terraform-plan-${{ matrix.environment }}
           path: temp-plans/${{ matrix.environment }}.md
@@ -169,10 +175,12 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Download all plan artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         continue-on-error: true
         with:
           pattern: terraform-plan-*
@@ -185,12 +193,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           PLAN_RESULT: ${{ needs.terraform-plan.result }}
+          INPUTS_GIT_SHA: ${{ inputs.git-sha }}
         run: |
           COMMENT_FILE=$(mktemp)
 
           cat << EOF > "$COMMENT_FILE"
           ### Terraform Plan 🔍
-          *For commit ${{ inputs.git-sha }}*
+          *For commit ${INPUTS_GIT_SHA}*
           *Plan generated at: $(TZ="Europe/Oslo" date "+%Y-%m-%d %H:%M:%S %Z")*
 
           EOF

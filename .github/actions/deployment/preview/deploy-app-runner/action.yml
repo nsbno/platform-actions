@@ -41,20 +41,26 @@ runs:
       shell: bash
       id: set-service-variables
       run: |
-        echo "service_name=pr-${{ inputs.git-event-number }}-${{ inputs.service-name }}" >> $GITHUB_OUTPUT
-        echo "image_uri=${{ inputs.ecr-image-base }}:${{ inputs.git-sha }}" >> $GITHUB_OUTPUT
-        echo "access_role_arn='arn:aws:iam::${{ inputs.aws-account-id }}:role/${{inputs.service-name}}-app-runner-service-role'" >> $GITHUB_OUTPUT
-        echo "instance_role_arn='arn:aws:iam::${{ inputs.aws-account-id }}:role/${{inputs.service-name}}-app-runner-instance-role'">> $GITHUB_OUTPUT
+        echo "service_name=pr-${INPUTS_GIT_EVENT_NUMBER}-${INPUTS_SERVICE_NAME}" >> $GITHUB_OUTPUT
+        echo "image_uri=${INPUTS_ECR_IMAGE_BASE}:${INPUTS_GIT_SHA}" >> $GITHUB_OUTPUT
+        echo "access_role_arn='arn:aws:iam::${INPUTS_AWS_ACCOUNT_ID}:role/${INPUTS_SERVICE_NAME}-app-runner-service-role'" >> $GITHUB_OUTPUT
+        echo "instance_role_arn='arn:aws:iam::${INPUTS_AWS_ACCOUNT_ID}:role/${INPUTS_SERVICE_NAME}-app-runner-instance-role'">> $GITHUB_OUTPUT
+      env:
+        INPUTS_GIT_EVENT_NUMBER: ${{ inputs.git-event-number }}
+        INPUTS_SERVICE_NAME: ${{inputs.service-name}}
+        INPUTS_ECR_IMAGE_BASE: ${{ inputs.ecr-image-base }}
+        INPUTS_GIT_SHA: ${{ inputs.git-sha }}
+        INPUTS_AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
 
     - name: Check if App Runner service exists
       id: check-service
       shell: bash
       run: |
         # Define the service name
-        SERVICE_NAME="${{ steps.set-service-variables.outputs.service_name }}"
+        SERVICE_NAME="${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME}"
 
         # Check if service already exists
-        SERVICE_ARN=$(aws apprunner list-services --region ${{ inputs.aws-region }} \
+        SERVICE_ARN=$(aws apprunner list-services --region ${INPUTS_AWS_REGION} \
           --query "ServiceSummaryList[?ServiceName=='${SERVICE_NAME}'].ServiceArn" --output text)
 
         if [ -n "$SERVICE_ARN" ]; then
@@ -65,19 +71,24 @@ runs:
           echo "Service $SERVICE_NAME does not exist. Will create a new one."
           echo "service_exists=false" >> $GITHUB_OUTPUT
         fi
+      env:
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
 
     - name: Prepare Environment Variables Configuration
       id: prepare-env-vars
       shell: bash
       env:
         CUSTOM_ENV_VARS: ${{ inputs.custom-env-variables }}
+        INPUTS_SERVICE_NAME: ${{ inputs.service-name }}
+        INPUTS_GIT_EVENT_NUMBER: ${{ inputs.git-event-number }}
       run: |
         ENV_VARS_JSON="{}"
         AUTH_URL_JSON="{}"
 
         # Path is expected to include `env_vars` or `secrets` after `service_name`
         PARAMS_FILE=$(mktemp)
-        aws ssm get-parameters-by-path --path "/__${{ inputs.service-name }}__/" --recursive --query "Parameters" --output json > "$PARAMS_FILE"
+        aws ssm get-parameters-by-path --path "/__${INPUTS_SERVICE_NAME}__/" --recursive --query "Parameters" --output json > "$PARAMS_FILE"
 
         if [ -s "$PARAMS_FILE" ] && [ "$(cat "$PARAMS_FILE")" != "[]" ]; then
           # Process each parameter
@@ -91,7 +102,7 @@ runs:
 
             if [[ "$NAME" == "AUTH_URL" ]]; then
               ENV_VAR_VALUE=$(echo "$ROW" | jq -r '.Value')
-              PR_PREFIX="pr-${{ inputs.git-event-number }}."
+              PR_PREFIX="pr-${INPUTS_GIT_EVENT_NUMBER}."
 
               # Insert PR prefix right after https:// and before the first dot in the hostname
               AUTH_URL=$(echo "$ENV_VAR_VALUE" | sed -E "s#^(https://)([^./]+)#\1${PR_PREFIX}\2#")
@@ -132,27 +143,33 @@ runs:
       env:
         ENV_VARS_CONFIG: ${{ steps.prepare-env-vars.outputs.env_vars_config }}
         PLAINTEXT_ENV_VARS: ${{ steps.prepare-env-vars.outputs.plaintext_env_vars }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_INSTANCE_ROLE_ARN: ${{ steps.set-service-variables.outputs.instance_role_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI: ${{ steps.set-service-variables.outputs.image_uri }}
+        INPUTS_SERVICE_PORT: ${{ inputs.service-port }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_ACCESS_ROLE_ARN: ${{ steps.set-service-variables.outputs.access_role_arn }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
       run: |
         aws apprunner create-service \
-        --service-name ${{ steps.set-service-variables.outputs.service_name }} \
+        --service-name ${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME} \
         --instance-configuration '{
-          "InstanceRoleArn": "${{ steps.set-service-variables.outputs.instance_role_arn }}"
+          "InstanceRoleArn": "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_INSTANCE_ROLE_ARN}"
         }' \
         --source-configuration '{
           "ImageRepository": {
-            "ImageIdentifier": "${{ steps.set-service-variables.outputs.image_uri }}",
+            "ImageIdentifier": "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI}",
             "ImageRepositoryType": "ECR",
             "ImageConfiguration": {
-              "Port": "${{ inputs.service-port }}",
+              "Port": "${INPUTS_SERVICE_PORT}",
               "RuntimeEnvironmentSecrets": '"$ENV_VARS_CONFIG"',
               "RuntimeEnvironmentVariables": '"$PLAINTEXT_ENV_VARS"'
             }
           },
           "AuthenticationConfiguration": {
-            "AccessRoleArn": "${{ steps.set-service-variables.outputs.access_role_arn }}"
+            "AccessRoleArn": "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_ACCESS_ROLE_ARN}"
           }
         }' \
-        --region ${{ inputs.aws-region }}
+        --region ${INPUTS_AWS_REGION}
 
     - name: Update Existing App Runner Service
       if: steps.check-service.outputs.service_exists == 'true'
@@ -161,35 +178,40 @@ runs:
       env:
         ENV_VARS_CONFIG: ${{ steps.prepare-env-vars.outputs.env_vars_config }}
         PLAINTEXT_ENV_VARS: ${{ steps.prepare-env-vars.outputs.plaintext_env_vars }}
+        STEPS_CHECK_SERVICE_OUTPUTS_SERVICE_ARN: ${{ steps.check-service.outputs.service_arn }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI: ${{ steps.set-service-variables.outputs.image_uri }}
+        INPUTS_SERVICE_PORT: ${{ inputs.service-port }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_ACCESS_ROLE_ARN: ${{ steps.set-service-variables.outputs.access_role_arn }}
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
       run: |
         # Update existing service
         aws apprunner update-service \
-          --service-arn "${{ steps.check-service.outputs.service_arn }}" \
+          --service-arn "${STEPS_CHECK_SERVICE_OUTPUTS_SERVICE_ARN}" \
           --source-configuration '{
             "ImageRepository": {
-              "ImageIdentifier": "${{ steps.set-service-variables.outputs.image_uri }}",
+              "ImageIdentifier": "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_IMAGE_URI}",
               "ImageRepositoryType": "ECR",
               "ImageConfiguration": {
-                "Port": "${{ inputs.service-port }}",
+                "Port": "${INPUTS_SERVICE_PORT}",
                 "RuntimeEnvironmentSecrets": '"$ENV_VARS_CONFIG"',
                 "RuntimeEnvironmentVariables": '"$PLAINTEXT_ENV_VARS"'
               }
             },
             "AuthenticationConfiguration": {
-              "AccessRoleArn": "${{ steps.set-service-variables.outputs.access_role_arn }}"
+              "AccessRoleArn": "${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_ACCESS_ROLE_ARN}"
             }
           }' \
-          --region ${{ inputs.aws-region }}
+          --region ${INPUTS_AWS_REGION}
 
     - name: Wait for App Runner Service to be Active
       id: wait-for-service
       shell: bash
       run: |
-        SERVICE_ARN=$(aws apprunner list-services --region ${{ inputs.aws-region }} \
-          --query "ServiceSummaryList[?ServiceName=='${{ steps.set-service-variables.outputs.service_name }}'].ServiceArn" --output text)
+        SERVICE_ARN=$(aws apprunner list-services --region ${INPUTS_AWS_REGION} \
+          --query "ServiceSummaryList[?ServiceName=='${STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME}'].ServiceArn" --output text)
 
         for i in {1..30}; do
-          STATUS=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${{ inputs.aws-region }} \
+          STATUS=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${INPUTS_AWS_REGION} \
             --query "Service.Status" --output text)
           echo "Current status: $STATUS"
           if [[ "$STATUS" == "RUNNING" ]]; then
@@ -209,6 +231,9 @@ runs:
         fi
 
         # Get the service URL and set it as an output
-        SERVICE_URL=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${{ inputs.aws-region }} \
+        SERVICE_URL=$(aws apprunner describe-service --service-arn "$SERVICE_ARN" --region ${INPUTS_AWS_REGION} \
           --query "Service.ServiceUrl" --output text)
         echo "service_url=${SERVICE_URL}" >> $GITHUB_OUTPUT
+      env:
+        INPUTS_AWS_REGION: ${{ inputs.aws-region }}
+        STEPS_SET_SERVICE_VARIABLES_OUTPUTS_SERVICE_NAME: ${{ steps.set-service-variables.outputs.service_name }}

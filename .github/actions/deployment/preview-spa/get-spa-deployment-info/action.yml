@@ -21,7 +21,7 @@ runs:
       id: get-params
       shell: bash
       run: |
-        SERVICE_NAME="${{ inputs.service-name }}"
+        SERVICE_NAME="${INPUTS_SERVICE_NAME}"
         SSM_PATH="/__deployment__/applications/${SERVICE_NAME}"
         
         echo "Retrieving parameters from: ${SSM_PATH}"
@@ -56,3 +56,5 @@ runs:
         echo "Successfully retrieved deployment info:"
         echo "  Preview Bucket: ${PREVIEW_BUCKET}"
         echo "  Preview Domain: ${PREVIEW_DOMAIN}"
+      env:
+        INPUTS_SERVICE_NAME: ${{ inputs.service-name }}

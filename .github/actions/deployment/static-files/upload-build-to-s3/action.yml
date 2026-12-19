@@ -50,6 +50,11 @@ runs:
       run: |
         python3 ${{ github.action_path }}/upload.py \
           "./content-to-upload" \
-          "${{ inputs.s3-bucket-name }}" \
-          "${{ inputs.s3-static-files-path }}/${{ inputs.git-sha }}" \
-          "${{ inputs.cache-control-config }}"
+          "${INPUTS_S3_BUCKET_NAME}" \
+          "${INPUTS_S3_STATIC_FILES_PATH}/${INPUTS_GIT_SHA}" \
+          "${INPUTS_CACHE_CONTROL_CONFIG}"
+      env:
+        INPUTS_S3_BUCKET_NAME: ${{ inputs.s3-bucket-name }}
+        INPUTS_S3_STATIC_FILES_PATH: ${{ inputs.s3-static-files-path }}
+        INPUTS_GIT_SHA: ${{ inputs.git-sha }}
+        INPUTS_CACHE_CONTROL_CONFIG: ${{ inputs.cache-control-config }}

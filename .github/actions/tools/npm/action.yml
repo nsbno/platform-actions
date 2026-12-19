@@ -26,7 +26,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
       with:
         node-version: ${{ inputs.node-version }}
         cache: 'npm'
@@ -58,5 +58,6 @@ runs:
         NEXUS_USERNAME: ${{ inputs.NEXUS_USERNAME }}
         NEXUS_PASSWORD: ${{ inputs.NEXUS_PASSWORD }}
         GIT_SHA: ${{ inputs.git-sha }}
+        INPUTS_NPM_OPERATIONS: ${{ inputs.npm-operations }}
       run: |
-        npm run ${{ inputs.npm-operations }}
+        npm run ${INPUTS_NPM_OPERATIONS}
