@@ -100,7 +100,7 @@ jobs:
       is-release: ${{ steps.version.outputs.is-release }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6 # zizmor: ignore[artipacked] needs credentials to push the release tag
         with:
           fetch-depth: '0' # Fetch all tags to find the latest release
           ref: ${{ github.event.pull_request.head.sha || github.sha }}

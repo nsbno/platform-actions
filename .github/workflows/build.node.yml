@@ -67,15 +67,18 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branches)
           ref: ${{ inputs.git-sha }}
+          persist-credentials: false
 
       - name: Check package manager
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
         run: |
-          if [[ "${{ inputs.package-manager }}" != "npm" && "${{ inputs.package-manager }}" != "pnpm" ]]; then
-            echo "Unsupported package manager: ${{ inputs.package-manager }}"
+          if [[ "$PACKAGE_MANAGER" != "npm" && "$PACKAGE_MANAGER" != "pnpm" ]]; then
+            echo "Unsupported package manager: $PACKAGE_MANAGER"
             exit 1
           fi
 
@@ -103,7 +106,7 @@ jobs:
           pnpm-version: ${{ inputs.pnpm-version }}
 
       - name: Store build as Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ inputs.artifact-name }}
           path: ${{inputs.working-directory}}/${{ inputs.artifact-path }}

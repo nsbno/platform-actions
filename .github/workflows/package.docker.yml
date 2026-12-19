@@ -61,19 +61,20 @@ jobs:
     environment: 'Service'
     runs-on: ${{ inputs.runs-on }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ inputs.git-sha || github.sha }}
+          persist-credentials: false
 
       - name: Download Artifact
         if: inputs.artifact-name != ''
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ${{ inputs.artifact-name }}
           path: ${{inputs.working-directory}}/${{ inputs.artifact-path }}
 
       - name: Authenticate with AWS
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ inputs.aws-role-name-to-assume }}
@@ -83,18 +84,20 @@ jobs:
         run: |
           aws ecr describe-repositories \
             --query 'repositories[].repositoryName' \
-            --repository-names "${{inputs.ecr-repo-name }}"
+            --repository-names "${INPUTS_ECR_REPO_NAME}"
+        env:
+          INPUTS_ECR_REPO_NAME: ${{inputs.ecr-repo-name }}
 
       - name: Login to Amazon ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Build and push
         id: build-image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ${{ inputs.working-directory }}
           platforms: ${{ inputs.platforms }}

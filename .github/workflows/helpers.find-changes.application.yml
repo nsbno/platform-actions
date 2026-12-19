@@ -23,14 +23,18 @@ jobs:
       any-changed: ${{ steps.changed-files.outputs.any-changed }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: nsbno/platform-actions/.github/actions/helpers/has-application-changed@v2
         id: changed-files
       - name: Add notice
         shell: bash
         run: |
-          if ${{ steps.changed-files.outputs.any-changed }}; then
+          if ${STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED}; then
             echo "::notice title=Changes to Application::THe application has changes and will be deployed 🚀"
           else
             echo "::notice title=Changes to Application::The application has no changes, and will not be deployed 💤"
           fi
+        env:
+          STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED: ${{ steps.changed-files.outputs.any-changed }}

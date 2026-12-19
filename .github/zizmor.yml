@@ -1,0 +1,7 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Our own actions and workflows follow the floating `@v2` tag, see README.md
+        nsbno/*: ref-pin
+        "*": hash-pin

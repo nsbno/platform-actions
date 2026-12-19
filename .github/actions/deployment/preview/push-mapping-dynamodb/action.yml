@@ -28,18 +28,22 @@ runs:
       shell: bash
       run: |
         aws dynamodb put-item \
-        --table-name "${{ inputs.dynamodb-table-arn }}" \
+        --table-name "${INPUTS_DYNAMODB_TABLE_ARN}" \
         --item '{
-          "domain": {"S": "'${{ inputs.domain-name }}'"},
-          "apprunner_host": {"S": "'${{ inputs.apprunner-host }}'"},
+          "domain": {"S": "'${INPUTS_DOMAIN_NAME}'"},
+          "apprunner_host": {"S": "'${INPUTS_APPRUNNER_HOST}'"},
           "timestamp": {"N": "'$(date -u -d "+7 days" +%s)'"}
         }' \
         --region us-east-1
+      env:
+        INPUTS_DYNAMODB_TABLE_ARN: ${{ inputs.dynamodb-table-arn }}
+        INPUTS_DOMAIN_NAME: ${{ inputs.domain-name }}
+        INPUTS_APPRUNNER_HOST: ${{ inputs.apprunner-host }}
 
     - name: Comment on PR with Domain Name
       shell: bash
       run: |
-        DOMAIN_NAME="https://${{ inputs.domain-name }}"
+        DOMAIN_NAME="https://${INPUTS_DOMAIN_NAME}"
   
         # Create the comment body with proper JSON escaping
         COMMENT_BODY=$(cat <<EOF
@@ -51,8 +55,8 @@ runs:
         EOF
         )
         
-        ISSUE_NUMBER="${{ inputs.github-event-number }}"
-        GITHUB_REPOSITORY="${{ inputs.github-repository }}"
+        ISSUE_NUMBER="${INPUTS_GITHUB_EVENT_NUMBER}"
+        GITHUB_REPOSITORY="${INPUTS_GITHUB_REPOSITORY}"
 
         gh api \
           --method POST \
@@ -60,3 +64,6 @@ runs:
           -f body="${COMMENT_BODY}"
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUTS_DOMAIN_NAME: ${{ inputs.domain-name }}
+        INPUTS_GITHUB_EVENT_NUMBER: ${{ inputs.github-event-number }}
+        INPUTS_GITHUB_REPOSITORY: ${{ inputs.github-repository }}

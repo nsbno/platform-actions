@@ -72,6 +72,10 @@ jobs:
   preview:
     needs: trigger
     uses: nsbno/platform-actions/.github/workflows/deployment.preview.yml@v2
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
     with:
       health-endpoint: ${{ inputs.health-endpoint }}
       use-ecs-express-mode: ${{ inputs.use-ecs-express-mode }}

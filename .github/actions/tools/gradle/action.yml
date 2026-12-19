@@ -50,7 +50,9 @@ runs:
     - name: Debug Java Version
       shell: bash
       run: |
-        echo "Java version: ${{ inputs.java-version }}"
+        echo "Java version: ${INPUTS_JAVA_VERSION}"
+      env:
+        INPUTS_JAVA_VERSION: ${{ inputs.java-version }}
 
     - name: Set Up Java
       uses: actions/setup-java@f2beeb24e141e01a676f977032f5a29d81c9e27e # v5.1.0
@@ -74,5 +76,6 @@ runs:
         NEXUS_PASSWORD: ${{ inputs.NEXUS_PASSWORD }}
         BUILD_CACHE_USERNAME: ${{ inputs.BUILD_CACHE_USERNAME }}
         BUILD_CACHE_PASSWORD: ${{ inputs.BUILD_CACHE_PASSWORD }}
+        INPUTS_GRADLE_OPERATIONS: ${{ inputs.gradle-operations }}
       run: |
-        ./gradlew ${{ inputs.gradle-operations }}
+        ./gradlew ${INPUTS_GRADLE_OPERATIONS}

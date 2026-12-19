@@ -61,21 +61,26 @@ runs:
       id: tf-dir
       shell: bash
       run: |
-        if [ "${{ steps.tf-dir-autodiscovery.outputs.exists }}" != "true" ]; then
-          echo "::error::No valid Terraform directory found for environment '${{ inputs.env-mapping-directory }}'"
+        if [ "${STEPS_TF_DIR_AUTODISCOVERY_OUTPUTS_EXISTS}" != "true" ]; then
+          echo "::error::No valid Terraform directory found for environment '${INPUTS_ENV_MAPPING_DIRECTORY}'"
           exit 1
         fi
-        echo "dir=${{ steps.tf-dir-autodiscovery.outputs.directory }}" >> $GITHUB_OUTPUT
+        echo "dir=${STEPS_TF_DIR_AUTODISCOVERY_OUTPUTS_DIRECTORY}" >> $GITHUB_OUTPUT
+      env:
+        STEPS_TF_DIR_AUTODISCOVERY_OUTPUTS_EXISTS: ${{ steps.tf-dir-autodiscovery.outputs.exists }}
+        INPUTS_ENV_MAPPING_DIRECTORY: ${{ inputs.env-mapping-directory }}
+        STEPS_TF_DIR_AUTODISCOVERY_OUTPUTS_DIRECTORY: ${{ steps.tf-dir-autodiscovery.outputs.directory }}
 
     - name: Find Terraform version
+      id: tf-version
       shell: bash
       run: |
         set -e
         dirs=(
-          "${{ steps.tf-dir.outputs.dir }}"
-          "${{ inputs.working-directory }}/infrastructure"
-          "${{ inputs.working-directory }}/terraform/template"
-          "${{ inputs.working-directory }}/terraform"
+          "${STEPS_TF_DIR_OUTPUTS_DIR}"
+          "${INPUTS_WORKING_DIRECTORY}/infrastructure"
+          "${INPUTS_WORKING_DIRECTORY}/terraform/template"
+          "${INPUTS_WORKING_DIRECTORY}/terraform"
         )
         echo "Searching for Terraform version in directories: ${dirs[*]}"
         for dir in "${dirs[@]}"; do
@@ -103,22 +108,25 @@ runs:
             done
             if [ -n "$version" ]; then
               echo "Found Terraform version: $version"
-              echo "TERRAFORM_VERSION=$version" >> $GITHUB_ENV
+              echo "version=$version" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
         done
         echo "::error title=Terraform version not found::Could not determine required Terraform version."
         exit 1
+      env:
+        STEPS_TF_DIR_OUTPUTS_DIR: ${{ steps.tf-dir.outputs.dir }}
+        INPUTS_WORKING_DIRECTORY: ${{ inputs.working-directory }}
 
     - name: Setup Terraform
       uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4
       with:
-        terraform_version: ${{ env.TERRAFORM_VERSION }}
+        terraform_version: ${{ steps.tf-version.outputs.version }}
 
     - name: Cache Terraform
       id: terraform-cache
-      uses: actions/cache@v5
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: ${{ github.workspace }}/${{ steps.tf-dir.outputs.dir }}/.terraform
         key: ${{runner.os}}-${{ steps.tf-dir.outputs.dir }}-terraform-${{ inputs.git-sha }}
@@ -142,9 +150,10 @@ runs:
         # through a variable. Typically not needed by them, but useful when they need
         # to break the abstraction
         TF_VAR_git_sha: ${{ inputs.git-sha }}
+        INPUTS_TERRAFORM_USE_BACKEND: ${{ inputs.terraform-use-backend }}
       run: |
         set -e
-        terraform init --backend=${{ inputs.terraform-use-backend }}
+        terraform init --backend=${INPUTS_TERRAFORM_USE_BACKEND}
 
     - name: Terraform Command
       working-directory: ${{ steps.tf-dir.outputs.dir }}
@@ -155,7 +164,9 @@ runs:
         # through a variable. Typically not needed by them, but useful when they need
         # to break the abstraction
         TF_VAR_git_sha: ${{ inputs.git-sha }}
-      run: terraform ${{ inputs.terraform-command }} ${{ inputs.terraform-options }}
+        INPUTS_TERRAFORM_COMMAND: ${{ inputs.terraform-command }}
+        INPUTS_TERRAFORM_OPTIONS: ${{ inputs.terraform-options }}
+      run: terraform ${INPUTS_TERRAFORM_COMMAND} ${INPUTS_TERRAFORM_OPTIONS}
 
     # Workaround for releasing lock if cancelling a Terraform job
     # https://github.com/orgs/community/discussions/26311#discussioncomment-11263095
@@ -173,10 +184,12 @@ runs:
       continue-on-error: ${{ inputs.fail-on-exit-code == 'false' }}
       shell: bash
       run: |
-        if [ "${{ steps.terraform.outputs.exitcode }}" = "1" ]; then
+        if [ "${STEPS_TERRAFORM_OUTPUTS_EXITCODE}" = "1" ]; then
           echo "Terraform failed with an error."
-        elif [ "${{ steps.terraform.outputs.exitcode }}" = "2" ]; then
+        elif [ "${STEPS_TERRAFORM_OUTPUTS_EXITCODE}" = "2" ]; then
           echo "Terraform succeeded with changes present."
         else
-          echo "Terraform exited with an unexpected code: ${{ steps.terraform.outputs.exitcode }}"
+          echo "Terraform exited with an unexpected code: ${STEPS_TERRAFORM_OUTPUTS_EXITCODE}"
         fi
+      env:
+        STEPS_TERRAFORM_OUTPUTS_EXITCODE: ${{ steps.terraform.outputs.exitcode }}

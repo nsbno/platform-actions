@@ -88,26 +88,34 @@ jobs:
             fi
           fi
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Download build artifact
         if: inputs.artifact-name != ''
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ${{ inputs.artifact-name }}
           path: artifact-download
 
       - name: Convert OpenAPI spec to JSON
         if: inputs.openapi-spec-path != ''
-        uses: mikefarah/yq@v4.40.5
+        uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
+        env:
+          SPEC_DIRECTORY: ${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}
+          SPEC_PATH: ${{ inputs.openapi-spec-path }}
         with:
-          cmd: yq -o=json '.' '${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}${{ inputs.openapi-spec-path }}' > 'openapi.json'
+          cmd: yq -o=json '.' "${SPEC_DIRECTORY}${SPEC_PATH}" > 'openapi.json'
 
       - name: Convert AsyncAPI spec to JSON
         if: inputs.asyncapi-spec-path != ''
-        uses: mikefarah/yq@v4.40.5
+        uses: mikefarah/yq@dd648994340a5d03225d97abf19c9bf1086c3f07 # v4.40.5
+        env:
+          SPEC_DIRECTORY: ${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}
+          SPEC_PATH: ${{ inputs.asyncapi-spec-path }}
         with:
-          cmd: yq -o=json '.' '${{ inputs.artifact-name != '' && 'artifact-download/' || '' }}${{ inputs.asyncapi-spec-path }}' > 'asyncapi.json'
+          cmd: yq -o=json '.' "${SPEC_DIRECTORY}${SPEC_PATH}" > 'asyncapi.json'
 
       - name: Copy GraphQL schema
         if: inputs.graphql-schema-path != ''
@@ -127,7 +135,7 @@ jobs:
             '{info: {title: $title, description: $description}}' > graphql.json
 
       - name: Persist files between jobs
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: 'api-specs-${{ inputs.application-name }}'
           path: |
@@ -145,13 +153,13 @@ jobs:
     environment: 'Service'
     steps:
       - name: Configure AWS credentials with OIDC
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: "arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}"
 
       - name: Download API specs
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: "api-specs-${{ inputs.application-name }}"
 

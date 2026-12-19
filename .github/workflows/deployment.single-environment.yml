@@ -60,6 +60,9 @@ jobs:
   deploy-terraform:
     name: Terraform Apply
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     if: |
       always()
       && !cancelled()
@@ -76,6 +79,9 @@ jobs:
   deploy-application:
     name: Deploy Application
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-ecs.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - deploy-terraform
     if: |

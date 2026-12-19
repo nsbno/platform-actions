@@ -96,7 +96,7 @@ runs:
       run: |
         set -e
 
-        ALL_ENVS='${{ steps.get-environments.outputs.all-environments }}'
+        ALL_ENVS="${STEPS_GET_ENVIRONMENTS_OUTPUTS_ALL_ENVIRONMENTS}"
         FILTERED_ENVS="[]"
 
         # Check each environment based on autodiscovery results
@@ -106,19 +106,19 @@ runs:
           DIR_EXISTS="false"
           case "$env" in
             Service)
-              DIR_EXISTS="${{ steps.check-service.outputs.exists || 'false' }}"
+              DIR_EXISTS="${CHECK_SERVICE_EXISTS:-false}"
               ;;
             Test)
-              DIR_EXISTS="${{ steps.check-test.outputs.exists || 'false' }}"
+              DIR_EXISTS="${CHECK_TEST_EXISTS:-false}"
               ;;
             Stage)
-              DIR_EXISTS="${{ steps.check-stage.outputs.exists || 'false' }}"
+              DIR_EXISTS="${CHECK_STAGE_EXISTS:-false}"
               ;;
             Production)
-              DIR_EXISTS="${{ steps.check-production.outputs.exists || 'false' }}"
+              DIR_EXISTS="${CHECK_PRODUCTION_EXISTS:-false}"
               ;;
             Development)
-              DIR_EXISTS="${{ steps.check-dev.outputs.exists || 'false' }}"
+              DIR_EXISTS="${CHECK_DEV_EXISTS:-false}"
               ;;
             *)
               echo "::warning::Unknown environment name: $env, skipping"
@@ -142,3 +142,10 @@ runs:
 
         echo "Final environments: $FILTERED_ENVS"
         echo "environments=$FILTERED_ENVS" >> $GITHUB_OUTPUT
+      env:
+        STEPS_GET_ENVIRONMENTS_OUTPUTS_ALL_ENVIRONMENTS: ${{ steps.get-environments.outputs.all-environments }}
+        CHECK_SERVICE_EXISTS: ${{ steps.check-service.outputs.exists }}
+        CHECK_TEST_EXISTS: ${{ steps.check-test.outputs.exists }}
+        CHECK_STAGE_EXISTS: ${{ steps.check-stage.outputs.exists }}
+        CHECK_PRODUCTION_EXISTS: ${{ steps.check-production.outputs.exists }}
+        CHECK_DEV_EXISTS: ${{ steps.check-dev.outputs.exists }}

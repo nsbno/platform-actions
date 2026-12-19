@@ -76,7 +76,9 @@ jobs:
       environments: ${{ steps.envs.outputs.environments }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: nsbno/platform-actions/.github/actions/helpers/get-environments@v2
         id: envs
         with:
@@ -103,10 +105,11 @@ jobs:
       queue: ${{ inputs.concurrency-queue }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: '0' # Fetch all history for all branches and tags (for branch deploys)
           ref: ${{ inputs.git-sha }}
+          persist-credentials: false
 
       - name: Run Terraform Plan
         uses: nsbno/platform-actions/.github/actions/helpers/has-terraform-changed@v2
@@ -124,28 +127,35 @@ jobs:
       - name: Notify about changes
         shell: bash
         run: |
-          if ${{ steps.changed-files.outputs.any-changed }}; then
-            echo "::notice title=Changes to Terraform::${{ matrix.environment}} has changes and will be deployed 🚀"
+          if ${STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED}; then
+            echo "::notice title=Changes to Terraform::${MATRIX_ENVIRONMENT} has changes and will be deployed 🚀"
           else
-            echo "::notice title=Changes to Terraform::${{ matrix.environment}} has no changes, and will not be deployed 💤"
+            echo "::notice title=Changes to Terraform::${MATRIX_ENVIRONMENT} has no changes, and will not be deployed 💤"
           fi
+        env:
+          STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED: ${{ steps.changed-files.outputs.any-changed }}
+          MATRIX_ENVIRONMENT: ${{ matrix.environment}}
 
       - name: Set output
         shell: bash
         run: |
           mkdir -p ./matrix-outputs
-          echo "${{ steps.changed-files.outputs.any-changed }}" > ./matrix-outputs/${{ matrix.environment }}.txt
+          echo "${STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED}" > ./matrix-outputs/${MATRIX_ENVIRONMENT}.txt
+        env:
+          STEPS_CHANGED_FILES_OUTPUTS_ANY_CHANGED: ${{ steps.changed-files.outputs.any-changed }}
+          MATRIX_ENVIRONMENT: ${{ matrix.environment }}
 
       - name: Determine working directory name for artifacts
         id: without-slashes
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
         run: |
-          WORKING_DIRECTORY="${{ inputs.working-directory }}"
           # Replace slashes with dashes to avoid issues with artifact names
           NAME_WITHOUT_SLASHES="${WORKING_DIRECTORY//\//-}"
           echo "working-directory=$NAME_WITHOUT_SLASHES" >> $GITHUB_OUTPUT
   
       - name: Upload matrix outputs
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ steps.without-slashes.outputs.working-directory }}-matrix-outputs-${{ matrix.environment }}
           path: ./matrix-outputs
@@ -163,13 +173,15 @@ jobs:
       - name: Determine working directory name for artifacts
         id: without-slashes
         run: |
-          WORKING_DIRECTORY="${{ inputs.working-directory }}"
+          WORKING_DIRECTORY="${INPUTS_WORKING_DIRECTORY}"
           # Replace slashes with dashes to avoid issues with artifact names
           NAME_WITHOUT_SLASHES="${WORKING_DIRECTORY//\//-}"
           echo "working-directory=$NAME_WITHOUT_SLASHES" >> $GITHUB_OUTPUT
+        env:
+          INPUTS_WORKING_DIRECTORY: ${{ inputs.working-directory }}
 
       - name: Download matrix outputs
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: ${{ steps.without-slashes.outputs.working-directory }}-matrix-outputs-*
           merge-multiple: true

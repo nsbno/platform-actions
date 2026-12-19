@@ -95,7 +95,9 @@ jobs:
       environments: ${{ steps.envs.outputs.environments }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: nsbno/platform-actions/.github/actions/helpers/get-environments@v2
         id: envs
         with:
@@ -109,6 +111,9 @@ jobs:
   service-terraform:
     name: Service - Terraform
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs: get-environments
     if: |
       always()
@@ -131,6 +136,9 @@ jobs:
   dev-terraform:
     name: Dev - Terraform
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - service-terraform
       - get-environments
@@ -155,6 +163,9 @@ jobs:
   dev-ecs-service:
     name: Dev - ECS Service
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-ecs.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - dev-terraform
       - get-environments
@@ -177,6 +188,9 @@ jobs:
   test-terraform:
     name: Test - Terraform
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - service-terraform
       - get-environments
@@ -201,6 +215,9 @@ jobs:
   test-ecs-service:
     name: Test - ECS Service
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-ecs.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - test-terraform
       - get-environments
@@ -223,6 +240,9 @@ jobs:
   stage-terraform:
     name: Stage - Terraform
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - service-terraform
       - get-environments
@@ -247,6 +267,9 @@ jobs:
   stage-ecs-service:
     name: Stage - ECS Service
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-ecs.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - stage-terraform
       - get-environments
@@ -269,6 +292,9 @@ jobs:
   production-terraform:
     name: Prod - Terraform
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-terraform.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       # Production does deliberately not depend on dev for any deployments
       - stage-ecs-service
@@ -296,6 +322,9 @@ jobs:
   production-ecs-service:
     name: Prod - ECS Service
     uses: nsbno/platform-actions/.github/workflows/deployment.single-environment-ecs.yml@v2
+    permissions:
+      contents: read
+      id-token: write
     needs:
       - production-terraform
       - get-environments

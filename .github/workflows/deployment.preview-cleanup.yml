@@ -29,7 +29,7 @@ jobs:
     environment: Test
     steps:
       - name: Authenticate with AWS
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: "arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/${{ vars.AWS_DEPLOYMENT_ROLE_NAME }}"
@@ -51,19 +51,22 @@ jobs:
         shell: bash
         run: |
           PR_NUMBER="${{ github.event.pull_request.number || github.event.number }}"
-          SERVICE_NAME="pr-${PR_NUMBER}-${{ steps.deployment-info.outputs.ecs-service-name }}"
+          SERVICE_NAME="pr-${PR_NUMBER}-${STEPS_DEPLOYMENT_INFO_OUTPUTS_ECS_SERVICE_NAME}"
           echo "service-name=$SERVICE_NAME" >> $GITHUB_OUTPUT
 
-          SERVICE_ARN=$(aws apprunner list-services --region ${{ vars.AWS_REGION }} \
+          SERVICE_ARN=$(aws apprunner list-services --region ${VARS_AWS_REGION} \
             --query "ServiceSummaryList[?ServiceName=='${SERVICE_NAME}'].ServiceArn" --output text)
           if [ -n "$SERVICE_ARN" ]; then
-            aws apprunner delete-service --service-arn "$SERVICE_ARN" --region ${{ vars.AWS_REGION }}
+            aws apprunner delete-service --service-arn "$SERVICE_ARN" --region ${VARS_AWS_REGION}
             echo "✅ Deleted App Runner service: $SERVICE_NAME"
             echo "deleted=true" >> $GITHUB_OUTPUT
           else
             echo "ℹ️ No App Runner service found: $SERVICE_NAME"
             echo "deleted=false" >> $GITHUB_OUTPUT
           fi
+        env:
+          STEPS_DEPLOYMENT_INFO_OUTPUTS_ECS_SERVICE_NAME: ${{ steps.deployment-info.outputs.ecs-service-name }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
 
       - name: Delete App Runner CloudWatch Logs
         if: steps.delete-service.outputs.deleted == 'true'
@@ -80,14 +83,14 @@ jobs:
         shell: bash
         run: |
           PR_NUMBER="${{ github.event.pull_request.number || github.event.number }}"
-          SERVICE_NAME="pr-${PR_NUMBER}-${{ steps.deployment-info.outputs.ecs-service-name }}"
-          SERVICE_ARN="arn:aws:ecs:${{ vars.AWS_REGION }}:${{ vars.AWS_ACCOUNT_ID }}:service/default/${SERVICE_NAME}"
+          SERVICE_NAME="pr-${PR_NUMBER}-${STEPS_DEPLOYMENT_INFO_OUTPUTS_ECS_SERVICE_NAME}"
+          SERVICE_ARN="arn:aws:ecs:${VARS_AWS_REGION}:${VARS_AWS_ACCOUNT_ID}:service/default/${SERVICE_NAME}"
           echo "service-name=$SERVICE_NAME" >> $GITHUB_OUTPUT
 
           set +e
           DELETE_OUTPUT=$(aws ecs delete-express-gateway-service \
             --service-arn "$SERVICE_ARN" \
-            --region "${{ vars.AWS_REGION }}" 2>&1)
+            --region "${VARS_AWS_REGION}" 2>&1)
           DELETE_EXIT=$?
           set -e
 
@@ -101,6 +104,10 @@ jobs:
             echo "⚠️ Error checking ECS Express service: $DELETE_OUTPUT"
             echo "deleted=false" >> $GITHUB_OUTPUT
           fi
+        env:
+          STEPS_DEPLOYMENT_INFO_OUTPUTS_ECS_SERVICE_NAME: ${{ steps.deployment-info.outputs.ecs-service-name }}
+          VARS_AWS_REGION: ${{ vars.AWS_REGION }}
+          VARS_AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
 
       - name: Delete ECS Express CloudWatch Logs
         if: steps.delete-ecs-express-service.outputs.deleted == 'true'
@@ -118,7 +125,7 @@ jobs:
         shell: bash
         run: |
           REPO_NAME="${{ github.repository }}"
-          SERVICE_NAME="${{ inputs.service-name }}"
+          SERVICE_NAME="${INPUTS_SERVICE_NAME}"
           if [ -z "$SERVICE_NAME" ]; then
             SERVICE_NAME="${REPO_NAME##*/}"
           fi
@@ -134,6 +141,8 @@ jobs:
           else
             echo "ℹ️ No SPA preview bucket found in SSM"
           fi
+        env:
+          INPUTS_SERVICE_NAME: ${{ inputs.service-name }}
 
       - name: Delete SPA preview files
         if: steps.get-spa-config.outputs.preview-bucket != ''
@@ -141,7 +150,7 @@ jobs:
         shell: bash
         run: |
           PR_NUMBER="${{ github.event.pull_request.number || github.event.number }}"
-          BUCKET="${{ steps.get-spa-config.outputs.preview-bucket }}"
+          BUCKET="${STEPS_GET_SPA_CONFIG_OUTPUTS_PREVIEW_BUCKET}"
           PREFIX="pr-${PR_NUMBER}"
           
           # Check if prefix exists
@@ -152,6 +161,8 @@ jobs:
           else
             echo "ℹ️ No SPA preview files found at s3://${BUCKET}/${PREFIX}/"
           fi
+        env:
+          STEPS_GET_SPA_CONFIG_OUTPUTS_PREVIEW_BUCKET: ${{ steps.get-spa-config.outputs.preview-bucket }}
 
       - name: Comment on PR
         if: always()

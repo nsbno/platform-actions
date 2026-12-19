@@ -29,7 +29,7 @@ runs:
   steps:
     - name: Create Amazon ECS task definition
       id: render
-      uses: aws-actions/amazon-ecs-render-task-definition@v1
+      uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1
       with:
         container-name: ${{ inputs.ecs-container-name }}
         task-definition-family: ${{ inputs.ecs-service-name }}
@@ -38,7 +38,7 @@ runs:
     - name: Add version tag to dd_tags
       shell: bash
       run: |
-        jq --arg version "${{ inputs.sha-version }}" '
+        jq --arg version "${INPUTS_SHA_VERSION}" '
           .containerDefinitions |= map(
             if (.logConfiguration.logDriver? // "") == "awsfirelens" then
               # Split tags, filter out existing version: tags, add new version, rejoin
@@ -58,11 +58,14 @@ runs:
               .
             end
           )
-        ' ${{ steps.render.outputs.task-definition }} > task-def-with-version.json
+        ' ${STEPS_RENDER_OUTPUTS_TASK_DEFINITION} > task-def-with-version.json
+      env:
+        INPUTS_SHA_VERSION: ${{ inputs.sha-version }}
+        STEPS_RENDER_OUTPUTS_TASK_DEFINITION: ${{ steps.render.outputs.task-definition }}
 
     - name: Deploy new task definition
       id: deploy
-      uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+      uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2
       with:
         task-definition: task-def-with-version.json
         service: ${{ inputs.ecs-service-name }}
@@ -72,11 +75,15 @@ runs:
       id: output
       shell: bash
       run: |
-        REDIRECT_URL="https://vygruppen.awsapps.com/start/#/console?account_id=${{ inputs.aws-account-id}}&destination="
-        ECS_URL="https://console.aws.amazon.com/ecs/v2/clusters/${{inputs.cluster-name}}/services/${{inputs.ecs-service-name}}/deployments?region=eu-west-1"
+        REDIRECT_URL="https://vygruppen.awsapps.com/start/#/console?account_id=${INPUTS_AWS_ACCOUNT_ID}&destination="
+        ECS_URL="https://console.aws.amazon.com/ecs/v2/clusters/${INPUTS_CLUSTER_NAME}/services/${INPUTS_ECS_SERVICE_NAME}/deployments?region=eu-west-1"
         ENCODED_ECS_URL=$(jq -rn --arg v "$ECS_URL" '$v|@uri')
         echo "--- URLs to interact with AWS ---"
         echo "ECS console (to debug ECS errors): ${REDIRECT_URL}${ENCODED_ECS_URL}"
+      env:
+        INPUTS_AWS_ACCOUNT_ID: ${{ inputs.aws-account-id}}
+        INPUTS_CLUSTER_NAME: ${{inputs.cluster-name}}
+        INPUTS_ECS_SERVICE_NAME: ${{inputs.ecs-service-name}}
 
     - name: Monitor ECS Deployment Status
       shell: bash
@@ -104,8 +111,8 @@ runs:
           if [ -z "$DEPLOYMENT_ARN" ]; then
             sleep 10
             DEPLOYMENTS=$(aws ecs list-service-deployments \
-              --cluster "${{ inputs.cluster-name }}" \
-              --service "${{ inputs.ecs-service-name }}" \
+              --cluster "${INPUTS_CLUSTER_NAME}" \
+              --service "${INPUTS_ECS_SERVICE_NAME}" \
               --created-at "{ \"after\": ${START_TIME} }" \
               --max-results 5 \
               --status "IN_PROGRESS" "PENDING" 
@@ -191,8 +198,8 @@ runs:
             fi
           fi
 
-          EVENTS_RESPONSE=$(aws ecs describe-services --cluster "${{ inputs.cluster-name }}" \
-            --services "${{ inputs.ecs-service-name }}" \
+          EVENTS_RESPONSE=$(aws ecs describe-services --cluster "${INPUTS_CLUSTER_NAME}" \
+            --services "${INPUTS_ECS_SERVICE_NAME}" \
             --query "services[*].events[?createdAt > \`$LAST_EVENT_DATE\`]" \
             --output json)
           
@@ -215,19 +222,26 @@ runs:
 
           sleep $POLLING_INTERVAL
         done
+      env:
+        INPUTS_CLUSTER_NAME: ${{ inputs.cluster-name }}
+        INPUTS_ECS_SERVICE_NAME: ${{ inputs.ecs-service-name }}
 
     - name: On failure or cancel, deregister Task Definition
       if: failure() || cancelled()
       shell: bash
       run: |
         aws ecs deregister-task-definition \
-          --task-definition "${{ steps.deploy.outputs.task-definition-arn }}" || true
+          --task-definition "${STEPS_DEPLOY_OUTPUTS_TASK_DEFINITION_ARN}" || true
+      env:
+        STEPS_DEPLOY_OUTPUTS_TASK_DEFINITION_ARN: ${{ steps.deploy.outputs.task-definition-arn }}
 
     - name: Cancel ECS Deployment and Fail
       if: cancelled()
       shell: bash
       run: |
         aws ecs stop-service-deployment \ 
-          --service-deployment-arn ${{ steps.monitor.outputs.DEPLOYMENT_ARN }} \
+          --service-deployment-arn ${STEPS_MONITOR_OUTPUTS_DEPLOYMENT_ARN} \
           --stop-type "ROLLBACK"
         exit 1
+      env:
+        STEPS_MONITOR_OUTPUTS_DEPLOYMENT_ARN: ${{ steps.monitor.outputs.DEPLOYMENT_ARN }}

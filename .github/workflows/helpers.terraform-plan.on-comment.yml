@@ -51,7 +51,7 @@ jobs:
           echo "issue_number=${{ github.event.issue.number }}" >> $GITHUB_OUTPUT
           echo "comment_id=${{ github.event.comment.id }}" >> $GITHUB_OUTPUT
 
-          ENVIRONMENT=$(echo "${{ github.event.comment.body }}" | awk '{print $3}')
+          ENVIRONMENT=$(echo "${GITHUB_EVENT_COMMENT_BODY}" | awk '{print $3}')
           if [ -z "$ENVIRONMENT" ]; then
             echo "No environment specified in the comment. Running plan for all environments."
             exit 0
@@ -70,6 +70,8 @@ jobs:
               ENVIRONMENT="Production"
           fi
           echo "environment=$ENVIRONMENT" >> $GITHUB_OUTPUT
+        env:
+          GITHUB_EVENT_COMMENT_BODY: ${{ github.event.comment.body }}
 
       - name: Determine PR SHA
         id: get-sha
@@ -88,6 +90,11 @@ jobs:
   plan:
     needs: trigger
     uses: nsbno/platform-actions/.github/workflows/helpers.terraform-plan.yml@v2
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: write
     with:
       working-directory: ${{ inputs.working-directory }}
       terraform-directory: ${{ inputs.terraform-directory }}
@@ -108,15 +115,16 @@ jobs:
       - name: Remove eyes reaction from triggering comment
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS_TRIGGER_OUTPUTS_COMMENT_ID: ${{ needs.trigger.outputs.comment_id }}
         run: |
           REACTION_ID=$(gh api \
-            repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions \
+            repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions \
             | jq -r '.[] | select(.content == "eyes") | .id' | head -n 1)
 
           if [ -n "$REACTION_ID" ]; then
             gh api \
               --method DELETE \
-              repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions/$REACTION_ID
+              repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions/$REACTION_ID
           else
             echo "No 'eyes' reaction found to remove."
           fi
@@ -124,10 +132,11 @@ jobs:
       - name: Add rocket reaction to triggering comment
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS_TRIGGER_OUTPUTS_COMMENT_ID: ${{ needs.trigger.outputs.comment_id }}
         run: |
           gh api \
             --method POST \
-            repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions \
+            repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions \
             -f content='rocket'
 
   reaction-on-failure:
@@ -141,15 +150,16 @@ jobs:
       - name: Remove eyes reaction from triggering comment (if present)
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS_TRIGGER_OUTPUTS_COMMENT_ID: ${{ needs.trigger.outputs.comment_id }}
         run: |
           REACTION_ID=$(gh api \
-            repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions \
+            repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions \
             | jq -r '.[] | select(.content == "eyes") | .id' | head -n 1)
 
           if [ -n "$REACTION_ID" ]; then
             gh api \
               --method DELETE \
-              repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions/$REACTION_ID
+              repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions/$REACTION_ID
           else
             echo "No 'eyes' reaction found to remove."
           fi
@@ -157,8 +167,9 @@ jobs:
       - name: Add fail reaction to triggering comment
         env:
           GH_TOKEN: ${{ github.token }}
+          NEEDS_TRIGGER_OUTPUTS_COMMENT_ID: ${{ needs.trigger.outputs.comment_id }}
         run: |
           gh api \
             --method POST \
-            repos/${{ github.repository }}/issues/comments/${{ needs.trigger.outputs.comment_id }}/reactions \
+            repos/${{ github.repository }}/issues/comments/${NEEDS_TRIGGER_OUTPUTS_COMMENT_ID}/reactions \
             -f content='-1'

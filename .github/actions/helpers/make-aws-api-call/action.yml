@@ -42,6 +42,7 @@ runs:
         JSON_BODY: ${{ inputs.json-body }}
         SERVICE: ${{ inputs.aws-service-name }}
         REGION: ${{ inputs.region }}
+        INPUTS_CONTINUE_ON_ERROR: ${{ inputs.continue-on-error }}
       run: |
         set +e  # Don't fail on errors
 
@@ -82,7 +83,7 @@ runs:
         if [ ${STATUS_CODE} -ne 200 ]; then
           echo "API call failed. Response code: ${STATUS_CODE}"
 
-          if [ "${{ inputs.continue-on-error }}" != "true" ]; then
+          if [ "${INPUTS_CONTINUE_ON_ERROR}" != "true" ]; then
             echo "Error response body:"
             echo "$RESPONSE_BODY"
             exit 1

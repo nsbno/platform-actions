@@ -29,8 +29,8 @@ runs:
       shell: bash
       run: |
         # Check if explicit terraform-directory is provided
-        if [[ -n "${{ inputs.terraform-directory }}" ]]; then
-          CANDIDATE="${{ inputs.working-directory }}/${{ inputs.terraform-directory }}/${{ inputs.env-mapping-directory }}"
+        if [[ -n "${INPUTS_TERRAFORM_DIRECTORY}" ]]; then
+          CANDIDATE="${INPUTS_WORKING_DIRECTORY}/${INPUTS_TERRAFORM_DIRECTORY}/${INPUTS_ENV_MAPPING_DIRECTORY}"
           if [ -d "$CANDIDATE" ]; then
             echo "directory=$CANDIDATE" >> $GITHUB_OUTPUT
             echo "exists=true" >> $GITHUB_OUTPUT
@@ -39,12 +39,12 @@ runs:
         fi
 
         # Check standard locations
-        if [ -d "${{ inputs.working-directory }}/environments/${{ inputs.env-mapping-directory }}" ]; then
-          echo "directory=${{ inputs.working-directory }}/environments/${{ inputs.env-mapping-directory }}" >> $GITHUB_OUTPUT
+        if [ -d "${INPUTS_WORKING_DIRECTORY}/environments/${INPUTS_ENV_MAPPING_DIRECTORY}" ]; then
+          echo "directory=${INPUTS_WORKING_DIRECTORY}/environments/${INPUTS_ENV_MAPPING_DIRECTORY}" >> $GITHUB_OUTPUT
           echo "exists=true" >> $GITHUB_OUTPUT
           exit 0
-        elif [ -d "${{ inputs.working-directory }}/terraform/${{ inputs.env-mapping-directory }}" ]; then
-          echo "directory=${{ inputs.working-directory }}/terraform/${{ inputs.env-mapping-directory }}" >> $GITHUB_OUTPUT
+        elif [ -d "${INPUTS_WORKING_DIRECTORY}/terraform/${INPUTS_ENV_MAPPING_DIRECTORY}" ]; then
+          echo "directory=${INPUTS_WORKING_DIRECTORY}/terraform/${INPUTS_ENV_MAPPING_DIRECTORY}" >> $GITHUB_OUTPUT
           echo "exists=true" >> $GITHUB_OUTPUT
           exit 0
         fi
@@ -52,3 +52,7 @@ runs:
         # Not found
         echo "directory=" >> $GITHUB_OUTPUT
         echo "exists=false" >> $GITHUB_OUTPUT
+      env:
+        INPUTS_TERRAFORM_DIRECTORY: ${{ inputs.terraform-directory }}
+        INPUTS_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUTS_ENV_MAPPING_DIRECTORY: ${{ inputs.env-mapping-directory }}
